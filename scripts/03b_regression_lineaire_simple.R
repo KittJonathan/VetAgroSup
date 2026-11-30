@@ -128,12 +128,13 @@ penguins |>
          ) |> 
   ggplot(aes(x = flipper_length_mm, y = body_mass_g,
              color = sign)) +
-  geom_point(show.legend = FALSE) +
+  geom_point() +
   geom_hline(yintercept = mean(penguins$body_mass_g), linewidth = 0.5, linetype = "dotted") +
   geom_vline(xintercept = mean(penguins$flipper_length_mm), linewidth = 0.5, linetype = "dotted") +
   labs(title = "Covariance entre la longueur des nageoires et la masse",
        subtitle = "Contribution de chaque observation à la covariance",
-       caption = "Les moyennes sont indiquées par les traits pointillés")
+       caption = "Les moyennes sont indiquées par les traits pointillés",
+       color = "Covariance")
 
 ## 3.3 Matrice de variance-covariance ----
 
@@ -173,6 +174,61 @@ r_manuel <- cov(x, y) / (sd(x) * sd(y))
 
 # Calcul de la corrélation à l'aide de la fonction cor()
 cor(x, y, method = "pearson")  # Pearson par défaut
+
+# Pour calculer les coefficients de corrélation de Spearman ou de Kendall,
+# modifier l'argument `method`.
+cor(x, y, method = "spearman")
+cor(x, y, method = "kendall")
+
+# La méthode de Spearman consiste à calculer le coefficient de corrélation
+# sur les rangs (détecte une relation monotone, robuste aux valeurs
+# extrêmes)
+cor(rank(x), rank(y), method = "pearson") == cor(x, y, method = "spearman")
+
+# Méthode de Kendall (concordance des paires) : 
+# 1) Calculer le nombre de paires concordantes (C) et discordantes (D)
+
+# Formule sans ex-aequo (tau_a)
+C <- 0
+D <- 0
+
+for (i in 1:(n-1)) {
+  for (j in (i+1):n) {
+    produit <- (x[i] - x[j]) * (y[i] - y[j])
+    
+    if (produit > 0) {
+      C <- C + 1
+    }
+    
+    if (produit < 0) {
+      D <- D + 1
+    }
+  }
+}
+
+# Formule avec ex-aequo (tau_b)
+C <- D <- Tx <- Ty <- 0
+# Tx : nb de paires ex aequo uniquement sur la variable x
+# Ty : nb de paires ex aequo uniquement sur la variable y
+for (i in 1:(n-1)) {
+  for (j in (i+1):n) {
+    
+    dx <- x[i] - x[j]
+    dy <- y[i] - y[j]
+    
+    if (dx * dy > 0) C <- C + 1
+    if (dx * dy < 0) D <- D + 1
+    
+    if (dx == 0 && dy != 0) Tx <- Tx + 1
+    if (dy == 0 && dx != 0) Ty <- Ty + 1
+  }
+}
+
+# 2) Calculer le coefficient de corrélation tau
+tau_a <- (C - D) / (C + D)
+tau_b <- (C-D) / sqrt((C+D+Tx)*(C+D+Ty))
+
+
 
 # Les deux valeurs sont-elles strictement égales ?
 all.equal(r_manuel, cor(x, y))
@@ -228,7 +284,7 @@ t_manuel <- r_manuel * sqrt(n - 2) / sqrt(1 - r_manuel^2)
 # df = n - 2 ............. degrés de libertés de la distribution t
 # on multiplie la valeur obtenue par 2 pour compter les deux queues (test bilatéral)
 
-p_manuel <- 2 * pt(-abs(t_stat), df = n - 2)
+p_manuel <- 2 * pt(-abs(t_manuel), df = n - 2)
 
 ### 4.3.4 Calcul de l'intervalle de confiance de r ----
 
@@ -267,7 +323,7 @@ ggplot(data = tibble(x = c(-35, 35)), aes(x)) +
   geom_vline(xintercept = c(-t_manuel, t_manuel),
              color = "red", linewidth = 0.6, linetype = "dashed") +
   labs(title = "Test d'hypothèse du coefficient de corrélation",
-       subtitle = paste0("t = ", round(t_manuel, 2), " - pval = ", signif(p_manuel, 2)))
+       subtitle = paste0("t = ", round(t_manuel, 2), " | pval = ", signif(p_manuel, 2)))
 
 ### 4.3.6 cor.test() ----
 
@@ -310,11 +366,6 @@ penguins |>
 #         - la corrélation globale
 #         - la corrélation par classe (en mappant la couleur à une variable)
 
-penguins |> 
-  # sélectionner les variables : `species` + variables quantitatives
-  select(species, ends_with("mm"), body_mass_g) |> 
-  # colorer la figure par la variable `species`
-  ggpairs()
 
 # L'ajout d'une variable qualitative permet d'afficher des figures et des
 # coefficients de corrélation regroupés par classe pour cette variable :
@@ -377,7 +428,7 @@ cor_verif$CI_high == r_upper
 # Pour retrouver les mêmes valeurs que celles calculées manuellement, nous
 # utilisons l'argument `p_adjust = "none"` : 
 
-correlation(penguins, p_adjust = "none")$p[6] == p_manuel
+correlation::correlation(penguins, p_adjust = "none")$p[6] == p_manuel
 
 # L'ajustement selon Holm s'effectue de la manière suivante : 
 # 1) Trier les p-values par ordre croissant de p_i à p_m

@@ -67,6 +67,8 @@ library(GGally)             # ggpairs : matrice de nuages de points
 library(correlation)        # calcul et visualisation des corrélations
 library(see)                # visualisation de résultats de tests statistiques
 library(FactoMineR)         # ACP
+library(factoextra)         # visualisation des résultats d'une ACP
+library(recipes)            # définition d'un modèle à l'aide de {tidymodels}
 
 # library(skimr)              # exploration des données
 # library(palmerpenguins)     # jeu de données
@@ -572,298 +574,189 @@ penguins |>
 
 ## 6.1 ACP à l'aide du package {FactoMineR} ----
 
-pca_res <- PCA(select(penguins, where(is.numeric)))
-# par défaut, PCA() standardise les données
+### 6.1.1 Réalisation de l'ACP ----
 
-# Valeurs propres et choix du nombre d'axes
+pca_res <- PCA(select(peng, where(is.numeric)))
+
+# par défaut, PCA() centre et réduit les variables numériques
+# l'argument `scale.unit = FALSE` permet de conserver les variables telles quelles
+
+# Afficher les résultats de l'ACP
+summary(pca_res)
+
+### 6.1.2 Valeurs propres et choix du nombre d'axes ----
+
+# Afficher les valeurs propres
 pca_res$eig
 
-# eigenvalue ....... valeur propre
-# percentage of variance 
-# cumulative percentage of variance
+# Pour chacune des compososantes calculées : 
+#   - valeur propre (eigenvalue) : variance (inertie) portée par la composante (l'axe)
+#   - pourcentage de variance portée par la composante (percentage of variance)
+#   - pourcentage cumulé de variance
+
+# La somme des valeurs propres, ici 4, équivaut au nombre de composantes
+sum(pca_res$eig[,1])
+
+# Visualisation des valeurs propres à l'aide du package {factoextra}
+# L'argument `addlabels = TRUE` permet d'afficher les valeurs
+fviz_eig(pca_res, addlabels = TRUE)
+
+# Critère de Kaiser : on retient les axes ayant des valeurs propres > 1 (ici,
+# seulement l'axe 1).
+# En pratique on conserve les axes 1 et 2, qui expliquent environ 88% de 
+# l'information.
 
 factoextra::fviz_screeplot(pca_res, addlabels = TRUE)
 
-# Critères de choix du nombre d'axes :
-#  - Kaiser (ACP normée) : garder val_propre > 1
-#  - Coude de l'éboulis
-#  - Bâton brisé : garder les axes dont pct > baton
-#  - Interprétabilité, % cumulé (70-80 % indicatif)
+### 6.1.3 Résultats pour les variables ----
 
-# Ici PC1 ~ 69 % et PC2 ~ 19 % : 2 axes suffisent (~ 88 %).
+pca_res$var$coord    # coordonnées des variables sur les composantes
+pca_res$var$cor      # corrélations-axes (identiques aux coordonnées pour des variables réduites)
+pca_res$var$cos2     # qualité de représentation
+pca_res$var$contrib  # contribution de la variable dans la composante (en %)
 
-p <- ncol(X)
-eig <- tibble(
-  axe        = factor(paste0("PC", 1:p)),
-  val_propre = pca$sdev^2,                          # variance de chaque axe
-  pct        = val_propre / sum(val_propre) * 100,  # % d'inertie
-  pct_cum    = cumsum(pct),
-  # modèle du bâton brisé : % attendu sous hypothèse d'absence de structure
-  baton      = map_dbl(1:p, ~ sum(1 / (.x:p)) / p * 100)
-)
-eig
+# Interprétation : 
+# Axe 1 : flipper_length_mm (~ 0.95), body_mass_g (~ 0.91) et bill_length_mm (~ 0.75)
+#         sont positifs (vers la droite), bill_depth_mm (~ -0.66) est négatif (vers la gauche)
+#         -> axe "taille"
 
+# Axe 2 : dominé largement par bill_depth_mm (~ 0.70) et bill_length_mm (~ 0.52)
+#         -> axe "bec"
 
-ggplot(eig, aes(axe, pct)) +
-  geom_col(fill = "steelblue") +
-  geom_line(aes(y = baton, group = 1), colour = "red") +
-  geom_point(aes(y = baton), colour = "red") +
-  geom_text(aes(label = round(pct, 1)), vjust = -0.5) +
-  labs(y = "% d'inertie", title = "Éboulis + bâton brisé (rouge)")
-# Ici PC1 ~ 69 % et PC2 ~ 19 % : 2 axes suffisent (~ 88 %).
+# cos² = carré de la coordonnée (et de la corrélation pour des variables réduites),
+# représente la part de la variance de la variable expliquée par l'axe.
+# La somme des cos² sur tous les axes vaut 1
 
-# 3.3 Interprétation des variables
-# - rotation  = vecteurs propres (loadings) : coefficients de la combinaison
-# - corrélations variables-axes = loadings * sdev (ACP normée) : plus parlant
-pca$rotation |> round(2)
+sum(pca_res$var$cos2[1,])
+sum(pca_res$var$cos2[2,])
+sum(pca_res$var$cos2[3,])
+sum(pca_res$var$cos2[4,])
 
-cor_var_axes <- sweep(pca$rotation, 2, pca$sdev, `*`)
-cor_var_axes |> round(2)
-# PC1 : toutes les variables sauf bill_depth corrélées positivement
-#       -> axe "TAILLE" globale (effet taille). Gentoo à droite.
-# PC2 : essentiellement bill_depth_mm -> axe de forme du bec.
+# contrib = 100 * cos² / eigenvalue
+all.equal(100 * pca_res$var$cos2[1, ] / pca_res$eig[, 1], pca_res$var$contrib[1,])
 
-# Qualité de représentation des variables : cos2 = corrélation^2
-(cor_var_axes^2)[, 1:2] |> round(2)
+# part de l'axe construite par la variable (en %), indique quelles variables 
+# contribuent à chaque axe
+# La somme des contributions de chaque variable sur tous les axes vaut 100
 
-# 3.4 Interprétation des individus
-scores <- as_tibble(pca$x) |> bind_cols(peng)
+sum(pca_res$var$contrib[1,])
+sum(pca_res$var$contrib[2,])
+sum(pca_res$var$contrib[3,])
+sum(pca_res$var$contrib[4,])
 
-# Contribution des individus à l'axe k : x_ik^2 / ((n-1) * lambda_k)
+# Le cercle des corrélations montre chaque variable comme une flèche.
+# Plus la flèche est longue (proche du cercle de rayon 1), mieux la variable
+# est représentée.
+# Deux flèches proches indiquent des variables corrélées positivement,
+# des flèches opposées une corrélation négative, et des flèches à angle droit
+# une absence de corrélation.
+# Ici, nageoire et masse sont très proche, ce qui correspond à leur corrélation
+# d'environ 0.87.
+# La profondeur du bec est opposée à la nageoire.
+
+fviz_pca_var(pca_res, col.var = "cos2",
+             gradient.cols = c("blue", "orange", "red"), repel = TRUE)
+fviz_contrib(pca_res, choice = "var", axes = 1)
+fviz_contrib(pca_res, choice = "var", axes = 2)
+fviz_cos2(pca_res, choice = "var", axes = 1:2)
+
+### 6.1.4 Résultats pour les individus ----
+
+head(pca_res$ind$coord)    # coordonnées (scores)
+head(pca_res$ind$cos2)     # qualité de représentation
+head(pca_res$ind$contrib)  # contributions (%)
+head(pca_res$ind$dist)     # distance à l'origine
+
+# coord : position de chaque individu sur les axes
+# cos2 : proximité de l'individu à l'axe, c'est-à-dire quelle part de son 
+#        écart au centre est bien capturée. S'il est faible, ne pas 
+#        interpréter la position de l'individu.
+# contrib : part de l'individu dans la construction de l'axe. Un individu
+#           très éloigné du centre pèse beaucoup.
+
+fviz_pca_ind(pca_res, col.ind = "cos2", repel = TRUE,
+             gradient.cols = c("blue", "orange", "red"))
+fviz_pca_ind(pca_res, geom.ind = "point", col.ind = peng$species,
+             addEllipses = TRUE, legend.title = "Espèce")
+fviz_pca_biplot(pca_res, geom.ind = "point", col.ind = peng$species,
+                col.var = "black", repel = TRUE)
+
+# Le nuage colorié par espèce montre trois groupes. Les Gentoo sont à droite
+# sur l'axe 1, car ils sont plus gros avec de longues nageoires. Les Adelie et 
+# Chinstrap sont à gauche et se séparent surtout sur l'axe 2 : le bec des 
+# Chinstrap est plus long, celui des Adelie plus profond.
+
+### 6.1.5 Description automatique des axes ----
+
+dimdesc(pca_res, axes = 1:2)
+
+## 6.2 ACP "manuelle" ----
+
+### 6.2.1 Centrer et réduire les variables ----
+
+X <- as.matrix(penguins[, 3:6])
 n <- nrow(X)
-contrib_ind <- as_tibble(sweep(pca$x^2, 2, (n - 1) * pca$sdev^2, `/`) * 100) |>
-  rename_with(~ paste0("ctr_", .x))
+p <- ncol(X)
 
-# Qualité de représentation (cos2) d'un individu sur le plan 1-2
-cos2_ind <- tibble(cos2_plan12 = (pca$x[, 1]^2 + pca$x[, 2]^2) / rowSums(pca$x^2))
+moy <- colMeans(X)
+sd_n <- sqrt(colMeans((sweep(X, 2, moy))^2))   # écart-type diviseur n
+Z <- sweep(sweep(X, 2, moy), 2, sd_n, "/")
 
-scores <- bind_cols(scores, contrib_ind, cos2_ind)
-scores |> arrange(desc(ctr_PC1)) |> select(id, species, ctr_PC1, cos2_plan12) |> head()
-# Un individu mal représenté (cos2 faible) ne doit pas être interprété sur le plan.
+### 6.2.2 Matrice de corrélation ----
 
-# 3.5 Représentations graphiques
+# Matrice p x p symétrique, avec des 1 en diagonale
+R <- t(Z) %*% Z / n
+round(R, 3)  # identique à cor(X)
 
-# Plan des individus, groupes (variable ILLUSTRATIVE : non utilisée dans le calcul)
-ggplot(scores, aes(PC1, PC2, colour = species)) +
-  geom_point(alpha = 0.7) +
-  stat_ellipse(level = 0.9) +
-  coord_fixed() +
-  labs(x = sprintf("PC1 (%.1f %%)", eig$pct[1]),
-       y = sprintf("PC2 (%.1f %%)", eig$pct[2]),
-       title = "ACP normée - plan des individus")
+### 6.2.3 Diagonalisation ----
 
-# Cercle des corrélations (fait à la main avec ggplot2)
-cercle <- tibble(t = seq(0, 2 * pi, length.out = 200),
-                 x = cos(t), y = sin(t))
-cor_df <- as_tibble(cor_var_axes, rownames = "variable")
+# On cherche les valeurs propres lambda_k et les vecteur propres u_k (de norme 1) tels que
+# R u_k = lambda_k u_k
 
-ggplot() +
-  geom_path(data = cercle, aes(x, y), colour = "grey60") +
-  geom_hline(yintercept = 0, linetype = 2, colour = "grey70") +
-  geom_vline(xintercept = 0, linetype = 2, colour = "grey70") +
-  geom_segment(data = cor_df, aes(x = 0, y = 0, xend = PC1, yend = PC2),
-               arrow = arrow(length = unit(0.2, "cm")), colour = "firebrick") +
-  geom_text(data = cor_df, aes(PC1, PC2, label = variable), vjust = -0.6) +
-  coord_fixed() +
-  labs(x = "PC1", y = "PC2", title = "Cercle des corrélations")
-# Lecture : flèche proche du cercle = bien représentée ; angle aigu = corrélation
-# positive ; angle droit = pas de corrélation ; opposées = corrélation négative.
+# Le polynôme caractéristique det(R - lambda I) = 0 donne les lambda.
+# Ensuite on résout (R - lambda_k I)u_k = 0 et on normalise.
+e <- eigen(R)
+lambda <- e$values      # valeurs propres
+U <- e$vectors          # vecteurs propres
+sum(lambda)             # = 4 (trace de R)
+lambda / p * 100        # % de variance
+cumsum(lambda / p * 100)
 
-# Version rapide avec factoextra (biplot)
-fviz_pca_biplot(pca, geom.ind = "point", col.ind = peng$species,
-                addEllipses = TRUE, legend.title = "Espèce")
+# Contrôle : la trace de R vaut p, et les vecteurs propres sont orthonormés
+# (t(U) %*% U donne l'identité).
+# Les signes des axes sont arbitraires, donc FactoMineR peut afficher un vecteur
+# à l'opposé du nôtre.
 
-# 3.6 Variables supplémentaires avec FactoMineR
-# Les variables qualitatives (espèce, île, sexe) ne participent pas au calcul
-# des axes mais sont projetées (barycentres des modalités).
-peng_df <- peng |>
-  select(species, island, sex, all_of(vars_quanti)) |>
-  as.data.frame()
+### 6.2.4 Coordonnées des variables ----
 
-res_pca <- PCA(peng_df, quali.sup = 1:3, scale.unit = TRUE, graph = FALSE)
-plot(res_pca, choix = "ind", invisible = "ind", title = "Modalités supplémentaires")
-res_pca$quali.sup$coord[, 1:2] |> round(2)
-dimdesc(res_pca, axes = 1:2)   # description automatique des axes
+coord_var <- sweep(U, 2, sqrt(lambda), "*")
+cor_var <- cor(Z, Z %*% U)    # vérification : mêmes valeurs
 
-# 3.7 Pourquoi standardiser ? Comparaison ACP non normée
-pca_brut <- prcomp(X, center = TRUE, scale. = FALSE)
-summary(pca_brut)$importance[2, ] |> round(3)
-# body_mass_g (en grammes, variance énorme) écrase tout : PC1 ~ 100 % !
-# -> ACP non normée uniquement si les variables ont la même unité/échelle.
+# Démonstration : la coordonnée de l'individu sur l'axe k est F_k = 2 u_k, de
+# variance lambda_k. La corrélation entre z_j et F_k vaut u_jk sqrt(lambda_k)
 
-# 3.8 Rappel des hypothèses/limites
-#  - relations LINEAIRES entre variables
-#  - sensible aux valeurs atypiques
-#  - ACP = exploration (pas de test) ; ne pas interpréter les axes faibles
-#  - ne pas confondre : axes d'ACP (variance max) != axes séparant les groupes
-#    (c'est le rôle de la LDA, section 7)
+### 6.2.5 cos² et contributions des variables ----
 
+cos2_var <- coord_var^2
+contrib_var <- sweep(cos2_var, 2, lambda, "/") * 100
+colSums(contrib_var)  # = 100 pour chaque axe
+rowSums(cos2_var)     # = 1 pour chaque variable
 
-# 4. DISTANCES MIXTES ET PCoA ----------------------------------------------------
-# PCoA (ou MDS métrique) : représentation euclidienne à partir de n'importe
-# quelle matrice de distances. Utile avec des variables mixtes -> Gower.
+### 6.2.6 Coordonnées des individus ----
 
-dat_mixte <- peng |> select(island, sex, all_of(vars_quanti))
+F <- Z %*% U
+colMeans(F)   # ~ 0
+colMeans(F^2) # = lambda
 
-d_gower <- daisy(dat_mixte, metric = "gower")   # gère quanti + quali
-pcoa <- cmdscale(d_gower, k = 2, eig = TRUE)
+### 6.2.7 cos² et contributions des individus ----
 
-tibble(Dim1 = pcoa$points[, 1], Dim2 = pcoa$points[, 2],
-       species = peng$species, sex = peng$sex) |>
-  ggplot(aes(Dim1, Dim2, colour = species, shape = sex)) +
-  geom_point(alpha = 0.7) +
-  labs(title = "PCoA sur distance de Gower")
-# Avec une distance euclidienne sur données standardisées, la PCoA donne
-# EXACTEMENT les mêmes coordonnées que l'ACP normée (à un signe près).
-# Attention aux valeurs propres négatives si la distance n'est pas euclidienne.
+d2 <- rowSums(Z^2)
+cos2_ind <- F^2 / d2
+contrib_ind <- sweep(F^2 / n, 2, lambda, "/") * 100
+colSums(contrib_ind)    # = 100
 
+### 6.2.8 Vérification par rapport à FactoMineR ----
 
-# 5. CLASSIFICATION NON SUPERVISEE -------------------------------------------------
-# On cherche des groupes "naturels" SANS utiliser l'espèce, puis on compare.
-
-X_sc <- scale(X)                     # standardisation indispensable
-d_euc <- dist(X_sc)                  # distance euclidienne
-
-# 5.1 CAH (classification ascendante hiérarchique), critère de Ward
-hc <- hclust(d_euc, method = "ward.D2")
-# Ward minimise la perte d'inertie intra-classe à chaque fusion.
-plot(hc, labels = FALSE, hang = -1, main = "Dendrogramme (Ward)")
-rect.hclust(hc, k = 3, border = "red")
-
-# Choix de k : saut d'inertie, silhouette, gap statistic
-fviz_nbclust(X_sc, FUNcluster = hcut, method = "silhouette")
-fviz_nbclust(X_sc, FUNcluster = hcut, method = "wss")
-
-cluster_cah <- cutree(hc, k = 3)
-
-# 5.2 k-means : toujours fixer la graine ET utiliser plusieurs départs
-set.seed(42)
-km <- kmeans(X_sc, centers = 3, nstart = 25)
-km$tot.withinss / km$totss   # part d'inertie intra (plus petit = mieux)
-
-# 5.3 Validation : silhouette (proche de 1 = bien classé, < 0 = mal classé)
-sil <- silhouette(km$cluster, d_euc)
-summary(sil)$avg.width
-fviz_silhouette(sil)
-
-# 5.4 Confrontation avec l'espèce réelle (table de contingence)
-table(espece = peng$species, cluster_kmeans = km$cluster)
-table(espece = peng$species, cluster_CAH = cluster_cah)
-# Les clusters recoupent les espèces, mais Adelie/Chinstrap se mélangent :
-# les variables morphologiques ne séparent pas parfaitement ces deux espèces.
-# (Indice de Rand ajusté : mclust::adjustedRandIndex pour quantifier.)
-
-# 5.5 Visualisation des clusters dans le plan de l'ACP
-scores |>
-  mutate(cluster = factor(km$cluster)) |>
-  ggplot(aes(PC1, PC2, colour = cluster, shape = species)) +
-  geom_point(size = 2, alpha = 0.8) +
-  coord_fixed()
-
-
-# 6. TESTS MULTIVARIES : MANOVA ET PERMANOVA -----------------------------------
-# Question : les vecteurs moyens des groupes diffèrent-ils (sur l'ensemble des
-# variables simultanément) ?
-
-# 6.1 MANOVA : H0 : mu_Adelie = mu_Chinstrap = mu_Gentoo (vecteurs)
-fit_manova <- manova(cbind(bill_length_mm, bill_depth_mm,
-                           flipper_length_mm, body_mass_g) ~ species,
-                     data = peng)
-summary(fit_manova, test = "Pillai")   # Pillai : le plus robuste
-tidy(fit_manova)                       # sortie en tibble (broom)
-
-# Hypothèses : indépendance, normalité multivariée par groupe, homogénéité des
-# matrices de covariance (test de Box, package heplots::boxM, très sensible),
-# pas de multicolinéarité parfaite.
-
-# 6.2 Tests post-hoc : ANOVA variable par variable (si MANOVA significative)
-summary.aov(fit_manova)
-# Corriger les tests multiples (Bonferroni/Holm) :
-peng |>
-  pivot_longer(all_of(vars_quanti), names_to = "variable", values_to = "valeur") |>
-  group_by(variable) |>
-  group_modify(~ tidy(aov(valeur ~ species, data = .x))) |>
-  filter(term == "species") |>
-  ungroup() |>
-  mutate(p_ajustee = p.adjust(p.value, method = "holm"))
-
-# 6.3 PERMANOVA : alternative sans hypothèse de normalité, sur toute distance
-adonis2(d_euc ~ species, data = peng, permutations = 999)
-# R2 = part de la variation (inertie) expliquée par l'espèce.
-
-# La PERMANOVA est sensible aux différences de DISPERSION : on la vérifie.
-disp <- betadisper(d_euc, peng$species)
-permutest(disp, permutations = 999)   # p < 0.05 => dispersions hétérogènes
-boxplot(disp)
-
-
-# 7. ANALYSE DISCRIMINANTE LINEAIRE (LDA) --------------------------------------
-# Méthode SUPERVISEE : cherche les combinaisons linéaires des variables qui
-# maximisent le rapport variance inter-groupes / variance intra-groupes.
-# À la fois descriptive (axes discriminants) et prédictive (classement).
-
-dat_lda <- peng |> select(species, all_of(vars_quanti))
-
-fit_lda <- MASS::lda(species ~ ., data = dat_lda)
-fit_lda                      # probabilités a priori, moyennes, coefficients
-fit_lda$svd^2 / sum(fit_lda$svd^2)   # part de la séparation portée par LD1, LD2
-
-# Représentation dans le plan discriminant
-pred <- predict(fit_lda)
-tibble(as_tibble(pred$x), species = peng$species) |>
-  ggplot(aes(LD1, LD2, colour = species)) +
-  geom_point(alpha = 0.7) +
-  stat_ellipse() +
-  labs(title = "LDA - plan discriminant")
-# Comparer à l'ACP : la LDA sépare nettement mieux les groupes (c'est son rôle).
-
-# Performance : l'erreur de resubstitution est OPTIMISTE -> validation croisée
-# leave-one-out (CV = TRUE)
-lda_cv <- MASS::lda(species ~ ., data = dat_lda, CV = TRUE)
-conf <- table(observé = dat_lda$species, prédit = lda_cv$class)
-conf
-sum(diag(conf)) / sum(conf)   # taux de bon classement en validation croisée
-
-# Hypothèses : normalité multivariée intra-groupe, matrices de covariance
-# égales (sinon : QDA, MASS::qda), n >> p, pas de variables colinéaires.
-# Pour un vrai projet : découpage apprentissage/test ou k-fold répété.
-
-
-# 8. AFDM : QUANTITATIFS ET QUALITATIFS -----------------------------------------
-# Analyse factorielle de données mixtes (FAMD) = ACP + ACM combinées.
-# Les variables quanti sont standardisées, les quali sont codées en disjonctif
-# complet et pondérées de façon à équilibrer leur influence.
-
-famd_dat <- peng |>
-  select(island, sex, all_of(vars_quanti), species) |>
-  as.data.frame()
-
-res_famd <- FAMD(famd_dat, sup.var = "species", graph = FALSE)
-get_eigenvalue(res_famd)
-fviz_famd_var(res_famd, repel = TRUE)
-fviz_famd_ind(res_famd, habillage = "species", addEllipses = TRUE, geom = "point")
-
-# Pour que des variables qualitatives seules : ACM (FactoMineR::MCA).
-# Pour deux variables quali croisées : AFC (FactoMineR::CA) sur le tableau de
-# contingence, test du chi2 associé.
-
-
-# 9. PIEGES CLASSIQUES ET CHECK-LIST -------------------------------------------
-# [ ] Données : NA traités ? Variables numériques bien typées ? Unités ?
-# [ ] Standardisation justifiée (unités différentes => ACP normée) ?
-# [ ] Outliers examinés (et pas supprimés mécaniquement) ?
-# [ ] Colinéarité forte entre variables (redondance, double comptage) ?
-# [ ] Nombre d'axes retenu justifié (Kaiser, coude, bâton brisé) ?
-# [ ] Interprétation des axes : corrélations variables-axes ET cos2 ?
-# [ ] Variables illustratives vs actives clairement distinguées ?
-# [ ] Corrélation != causalité ; effet taille à repérer (PC1 souvent "taille") ?
-# [ ] Attention à la structure en groupes : paradoxe de Simpson, corrélations
-#     globales trompeuses (cf. section 1.4)
-# [ ] Clustering : k choisi par plusieurs critères, stabilité vérifiée (nstart,
-#     graines multiples), pas de "preuve" d'existence de groupes
-# [ ] Tests : hypothèses vérifiées, corrections pour tests multiples
-# [ ] Prédiction : validation croisée ou jeu test, jamais le taux sur
-#     l'échantillon d'apprentissage seul
-# [ ] Reproductibilité : set.seed(), sessionInfo(), script commenté et versionné
-
-sessionInfo()
+all.equal(abs(unname(coord_var)), abs(unname(pca_res$var$coord)), check.attributes = FALSE)
+all.equal(abs(unname(F)), abs(unname(pca_res$ind$coord)), check.attributes = FALSE)
+all.equal(unname(lambda), unname(pca_res$eig[, 1]))
