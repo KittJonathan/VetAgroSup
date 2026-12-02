@@ -112,3 +112,18 @@ exp(unname(mod4$coefficients[3]))  # baisse de 1 %
 
 # Pour une météo nuageuse / brumeuse, le nb diminue de
 exp(unname(mod4$coefficients[4]))  # baisse de 4 %
+
+Bikeshare |> 
+  ggplot(aes(x = temp, y = bikers)) +
+  geom_point(alpha = 0.05) +
+  geom_smooth(method = "glm", se = FALSE,
+              method.args = list(family = "poisson")) +
+  facet_wrap(~ workingday)
+
+Bikeshare |> 
+  ggplot(aes(x = temp, y = bikers, color = weathersit)) +
+  geom_point(alpha = 0.05) +
+  geom_smooth(method = "glm", se = FALSE,
+              method.args = list(family = "poisson")) +
+  facet_wrap(~ workingday) +
+  scale_color_brewer(palette = "Dark2")

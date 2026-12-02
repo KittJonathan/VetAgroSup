@@ -24,54 +24,173 @@
 # Pour exécuter plusieurs lignes : sélectionner les lignes à exécuter et utiliser
 # la combinaison `Ctrl` + `Entrée`, ou cliquer sur `Run`
 
-# Pour exécuter l'ensemble du script : utiliser la combinaison 
-# `Ctrl` + `Shift` + `Entrée`, ou cliquer sur `Source`
+# Pour exécuter l'ensemble du script en affichant les résultats dans la
+# console : utiliser la combinaison `Ctrl` + `Alt` + `R` (ou `Ctrl` + `Shift` + `Entrée`)
 
-# Pour afficher les différentes sections : cliquer sur l'icône 📄 à droite du script
-# (à côté de `Source`)
+# Dans un script, les lignes commençant par un `#` ne sont pas exécutées (on parle
+# de commentaires).
+# Un commentaire suivi d'au moins 4 tirets (`----`) permet d'insérer un titre
+# de section. Différents niveaux de titres peuvent être ajoutés en ajoutant des
+# `#` en début de ligne : 
+# `# Titre ----`  : titre de niveau 1
+# `## Sous-titre` : titre de niveau 2
+
+# Ces commentaires permettent de : 
+#   - structurer un script en définissant des sections, sous-sections, ...
+#   - inactiver des lignes de code (utile pour la résolution de bugs)
+
+# Raccourci clavier pour insérer ou retirer un commentaire :
+#     `Ctrl` + `Shift` + `C`
+
+# Raccourci clavier pour insérer un titre de niveau 1:
+#     `Ctrl` + `Shift` + `R`
+
+# Pour afficher les différentes sections : cliquer sur l'icône avec des lignes 
+# à droite du panneau script
 
 # Pour replier les sections : `Alt` + `O`
 
 # Pour développer les sections : `Alt` + `Shift` + `O`
 
+# Pour obtenir de l'aide :
+#   - sur une fonction ...... `?select`
+#   - sur un dataset ........ `?penguins_raw`
+
+# Note sur le Namespace :
+# Des foncionnalités supplémentaires sont accessibles à travers les "packages", 
+# qu'on installe à l'aide de la fonction `install.packages("dplyr")`.
+# Pour utiliser les fonctions proposées dans un package, il faut charger celui-ci
+# dans la session en cours à l'aide de la fonction `library(dplyr)`.
+# Le Namespace permet d'associer chaque fonction au package dont elle est issue.
+# Cela permet de différencier des fonctions qui porteraient le même nom dans
+# différents packages.
+
+# Dans certains scripts, toutes les fonctions sont associées à leur package en 
+# utilisant ce namespace, pour plusieurs raisons : 
+#   - si le package est installé sur l'ordinateur, cela évite d'utiliser `library()`
+#   - cela précise exactement quelle fonction est utilisée
+#   - il s'agit d'une bonne pratique dans le développement de packages appelés 
+#     à être partagés et diffusés
+
+# Exemple de la fonction `select` du package {dplyr} : 
+# dplyr::select()
+
 # 1. Installer et charger les packages ----
 
-# Décommenter les lignes ci-dessous si besoin et les exécuter pour 
-# télécharger les packages nécessaires
+# L'installation des packages sur l'ordinateur ne se fait
+# qu'une seule fois. Les packages nécessaires à l'exécution d'un script 
+# doivent être chargés dans la session.
 
-# install.packages("tidyverse")
-# install.packages("skimr")
+# Liste des packages à installer
+pkgs <- c(
+  "tidyverse",         # manipulation et visualisation des données
+  "palmerpenguins",    # jeu de données
+  "skimr",             # synthèse détaillée des données
+  "naniar",            # exploration des données manquantes
+  "janitor"            # nettoyage des données + tables de contingence
+)
+
+
 # install.packages("naniar")
 # install.packages("arrow")
-# install.packages("feather")
-# install.packages("palmerpenguins")
 
-# ⌨️ Raccourci clavier pour insérer ou retirer un commentaire : 
-#     `Ctrl` + `Shift` + `C`
+# Vérifier si les packages sont déjà présents, et les installer si nécessaire
 
-# Charger les packages :
+missing_pkgs <- setdiff(pkgs, rownames(installed.packages()))
 
-library(tidyverse)          # manipulation et visualisation des données
-library(skimr)              # exploration des données
-library(naniar)             # exploration des données manquantes
-library(arrow)              # exporter des données en conservant les métadonnées
-library(feather)            # exporter des données en conservant les métadonnées
-library(palmerpenguins)     # jeu de données
+if (length(missing_pkgs) > 0) {
+  install.packages(missing_pkgs)
+}
+
+# Charger les packages nécessaires à l'exécution du script (à faire au début
+# de chaque session de travail)
+
+library(tidyverse)
+library(palmerpenguins)
+library(skimr)
+library(naniar)
+library(janitor)
+
+# Au chargement de {tidyverse}, R affiche des "conflits" 
+# (ex : `filter()` masks `stats::filter()`). 
+# Ce n'est pas une erreur : deux packages possèdent une fonction du même nom,
+# et c'est celle du dernier package chargé qui est utilisée par défaut. 
+# On peut préciser la fonction voulue avec `package::fonction()` (cf. explication
+# du Namespace plus haut).
+
+
+# Charger les packages (à faire à CHAQUE nouvelle session R) :
+
+# library(skimr)              # exploration des données
+# library(naniar)             # exploration des données manquantes
+# library(palmerpenguins)     # jeu de données
+# library(arrow)              # exporter des données en conservant les métadonnées
+
+# Le package {arrow} (export en parquet) n'est pas chargé : on l'appelle
+# directement avec `arrow::` dans la section 5.
+# Le package {UpSetR} est nécessaire à `gg_miss_upset()` (section 3.5.3).
 
 # 2. Importer les données ----
 
-# Nous allons utiliser le jeu de données `penguins`, disponible dans le 
-# packages {palmerpenguins}.
+# Nous allons utiliser le jeu de données `penguins_raw`, disponible dans le
+# package {palmerpenguins}.
+# Ce jeu de données existe également sous une forme déjà nettoyée, `penguins`.
+# Nous préférons partir des données brutes pour montrer le processus de 
+# nettoyage de données.
 
-# ⚠️ Depuis la version 4.5.0 de R, un jeu de données `penguins` est disponible
-# sans faire appel à un package externe. Cependant, les noms de certaines variables
-# diffèrent de ceux utilisés dans le package {palmerpenguins}. Nous privilégions donc
-# le jeu de données proposé dans ce package plutôt que le jeu de données 
-# proposé par défaut dans R.
+# Depuis la version 4.5.0 de R, un jeu de données `penguins` est disponible
+# sans faire appel à un package externe. 
+# Cependant, les noms de certaines variables diffèrent de ceux du 
+# package {palmerpenguins} (ex : `bill_len` au lieu de `bill_length_mm`). 
+# Nous privilégions donc le jeu de données de ce package plutôt que celui proposé
+# par défaut dans R.
 
-penguins <- palmerpenguins::penguins
+penguins <- palmerpenguins::penguins_raw
 
-# ⌨️ Raccourci clavier pour insérer une flèche d'assignation : # `Alt` + `-`
+# Ce code se lit de la façon suivante : 
+#   - déclarer un nouvel objet `penguins`
+#   - assigner dans cet objet le contenu de `palmerpenguins::penguins_raw`
+
+# Raccourci clavier pour insérer une flèche d'assignation : `Alt` + `-`
+
+# Documentation du jeu de données (dictionnaire des variables, unités, source) :
+
+?palmerpenguins::penguins_raw
+
+# Il arrive souvent que nos données soient dans un fichier (au format .csv
+# par exemple).
+# Le jeu de données est disponible sur le dépôt Github du package.
+# Plusieurs possibilités pour télécharger ces données : 
+
+#   - Télécharger le fichier depuis le lien 
+#     https://github.com/allisonhorst/palmerpenguins/blob/main/inst/extdata/penguins_raw.csv
+#     ou https://raw.githubusercontent.com/allisonhorst/palmerpenguins/refs/heads/main/inst/extdata/penguins_raw.csv
+#     Sauvegarder le fichier dans un dossier "data" dans le répertoire de travail
+
+#   - Importer directement les données depuis le lien et le stocker dans un objet
+
+# Nous utilisons la fonction read_csv() du package {readr} : 
+
+#   - Charger le fichier téléchargé
+penguins <- read_csv("data/penguins_raw.csv")
+
+#   - Importer le fichier directement depuis le dépôt
+penguins <- read_csv("https://raw.githubusercontent.com/allisonhorst/palmerpenguins/refs/heads/main/inst/extdata/penguins_raw.csv")
+
+# - Les colonnes de texte sont importées en `chr` (character), pas en facteurs 
+#   (un facteur est une variable qualitative avec un nombre limité de modalités,
+#   encore appelés niveaux).
+# - Si les données manquantes sont codées autrement que par des cellules vides
+#   ou "NA" (Not Available), par exemple "-999", "ND", "-", ... il faudra le 
+#   préciser lors de l'import : 
+#   read_csv(data, na = "", "NA"n "-999", "ND"))
+# - Il est possible d'importer un fichier Excel à l'aide du package {readxl},
+#   avec la fonction read_excel().
+# - Pour éviter les problèmes de chemins vers les fichiers 
+#   (ex : "C:/prenom_nom/projet1/data/fichier1.csv") qui ne fonctionnent
+#   que sur votre ordinateur, il est recommandé de travailler dans un projet
+#   RStudio (File > New Project) qui regroupe l'ensemble des données, des
+#   scripts, des figures, ... et qui utilise des chemins relatifs ("data/fichier1.csv")
 
 # 3. Explorer les données ----
 
@@ -89,6 +208,19 @@ View(penguins)
 # histogramme pour les variables quantitatives, bar plot pour les variables
 # qualitatives.
 
+# Afficher le tableau dans la console 
+penguins
+
+# Le `tibble` est un format de data.frame spécifique au {tidyverse}. Ce format
+# n'affiche que les 10 premières lignes du tableau, indique le type de chaque
+# variable sous son nom (<chr>, <dbl>, ...), et indique les variables n'ayant 
+# pas pu être affichées.
+
+# Le {tidyverse} repose sur le principe de données `tidy` : 
+#   - une variable par colonne
+#   - une observation par ligne
+#   - une valeur par cellule
+
 # Afficher les six premières lignes du tableau
 head(penguins)
 
@@ -97,70 +229,96 @@ tail(penguins, n = 4)
 
 # Afficher une sélection aléatoire de lignes du tableau
 
-# Dans R, les tirages aléatoires sont en réalité des processus "pseudo-aléatoires",
-# faisant appel à des listes prédéterminées de valeurs.
-# Pour retrouver les mêmes résultats à chaque tirage "aléatoire", on fixe une valeur
-# de référence dans la fonction `set.seed()` (ex : 123, 42, 2026, ...)
-# Cela permet de "reproduire" des tirages aléatoires (ce qui peut sembler 
-# contre-intuitif), afin de trouver les mêmes valeurs lorsqu'on exécute le code
-# à plusieurs reprises.
+# Dans R, les tirages aléatoires sont en réalité "pseudo-aléatoires" : ils sont
+# produits par un algorithme déterministe qui, à partir d'un état de départ
+# (la "graine" ou "seed") génère une suite de nombres d'apparence aléatoire.
+# Fixer la graine avec `set.seed()` (ex : 123, 42, 2026, ...) impose cet état
+# de départ : on obtient alors exactement le même tirage à chaque exécution.
+# C'est ce qui rend les analyses reproductibles (par un collègue, un relecteur,
+# ou vous dans six mois).
 
 set.seed(42)                    # pour la reproductibilité
 slice_sample(penguins, n = 5)
 
-# ℹ️ Utilisation du pipe `|>`
-# Le pipe permet d'enchaîner les commandes : la sortie d'une commmande est
-# passée à la commande suivante. 
+# Utilisation du pipe `|>`
+# Le pipe permet d'enchaîner les commandes : le résultat d'une commmande est
+# passé comme premier argument à la commande suivante. 
 # Cela rend le code plus lisible quand les commandes s'enchaînent, 
-# et permmet de construire un workflow de façon logique (notamment pour 
-# la manipulation de données en enchaînant par exemple la sélection de colonnes,
-# un filtre conditionnel sur une variable, le calcul d'une nouvelle variable, ...)
+# et permmet de construire un workflow logique (sélection de colonnes,
+# filtre sur une variable, calcul d'une nouvelle variable, ...).
+# Un pipe peut se lire "puis".
 
 set.seed(42)
 
-penguins |> 
+penguins |>
   slice_sample(n = 5)
 
 # On peut trouver dans les ouvrages et articles le pipe sous la forme `%>%`.
 # Il s'agit d'un pipe proposé dans le package {magrittr}.
 # Depuis la version 4.1, R propose le pipe dir "natif" `|>`.
 
-# ⌨️ Raccourci clavier pour insérer un pipe : `Ctrl` + `Shift` + `M`
+# Raccourci clavier pour insérer un pipe : `Ctrl` + `Shift` + `M`
+
 # Pour définir le pipe à utiliser (`%>%` ou `|>`) : 
-#     Tools > Global Options > Code > Editing > Use native pipe operator
+# Tools > Global Options > Code > Editing > Use native pipe operator
 
 ## 3.2 Type et classe ----
 
 typeof(penguins)            
-# liste (un data.frame est une liste particulière)
+# "list" : un data.frame est une liste particulière (liste de colonnes
+# de même longueur)
 
-class(penguins)             
-# data.frame = tableau
-# tbl = `tibble`, le data.frame spécifique au tidyverse
-# tbl_df = `tibble` et `data.frame`
+class(penguins)
+# Renvoie plusieurs classes, de la plus spécifique à la plus générale :
+# "spec_tbl_df" (si import d'un .csv) 
+# "tbl_df"     : tibble
+# "tbl"        : classe commune aux tableaux du tidyverse
+# "data.frame" : tableau classique dans R
+
+# Un tibble est un data.frame : il hérite de toutes ses propriétés.
+is.data.frame(penguins)
 
 ## 3.3 Structure des données ----
 
-# Afficher la structure des données : 
+# Dimensions du tableau
+dim(penguins)   # nb lignes (observations) x nb colonnes (variables)
+nrow(penguins)  # nb lignes
+ncol(penguins)  # nb colonnes
+
+# Noms des variables
+names(penguins)
+colnames(penguins)
+
+# Afficher la structure des données
 str(penguins)
 
 # Cette commande retourne dans la console : 
 #     - les dimensions du tableau : nb de lignes (observations) x nb de colonnes (variables) 
 #     - les noms des variables précédés du symbole `$` (permet d'accéder à une variable)
-#     - les types des variables (Factor, num, int, ...)
-#         - pour une variable qualitative : les niveaux (classes)
-#         - pour une variable quantitative : le nombre d'observations
+#     - les types des variables (chr, num, int, ...)
 #     - les premiers éléments des variables
 
-# ℹ️ Dans R, les variables qualitatives peuvent être recodées en facteurs.
+# Dans R, les variables qualitatives peuvent être recodées en facteurs.
 # La commande str() retourne dans le cas d'une variable de type facteur les
 # niveaux (qui sont par défaut ordonnés alphabétiquement) et affiche les éléments
 # d'un facteur sous forme de valeur numérique correspondant à l'index du niveau.
 
-head(penguins$species)               # affiche les 6 premiers éléments de la variable et les 3 niveaux
-typeof(penguins$species)             # integer : les éléments sont stockés sous forme de nombre
-class(penguins$species)              # facteur
-as.integer(head(penguins$species))   # affiche les valeurs numériques correspondantes
+# Exemple : variable `island` recodée en facteur
+island_fct <- penguins |> 
+  # sélectionner la variable d'intérêt
+  select(Island) |> 
+  # transformer cette variable en facteur
+  mutate(Island = factor(Island))
+
+str(island_fct)
+
+# Rappel : le symbole `$` permet d'accéder à une variable dans un tibble 
+head(island_fct$Island)             # affiche les premiers éléments et les modalités
+typeof(island_fct$Island)           # integer : les éléments sont stockés sous forme de nombre
+class(island_fct$Island)            # facteur
+as.integer(head(island_fct$Island)) # affiche les valeurs numériques correspondantes
+levels(island_fct$Island)           # modalités du facteur (par défaut : ordre alphabétique)
+nlevels(island_fct$Island)          # nb de modalités
 
 # Equivalent de la fonction str(), mais spécifique au tidyverse
 glimpse(penguins)
@@ -170,21 +328,36 @@ glimpse(penguins)
 # Afficher une synthèse détaillée des données
 skim(penguins)
 
-# Cette commande affiche : 
+# Cette commande affiche :
 #   - les dimensions du tableau
-#   - la répartition des variables entre quantitatif/qualitatif
-#   - une synthèse des variables qualitatives (facteurs) : données manquantes, classes, fréquences
-#   - une synthèse des variables quantitatives : statistiques descriptives, histogramme
+#   - le nombre de variables par type (factor, numeric, ...)
+#   - une synthèse des variables qualitatives (`character` ou `factor`) :
+#     données manquantes, nombre de modalités, fréquences
+#   - une synthèse des variables quantitatives : données manquantes,
+#     statistiques descriptives, histogramme
+
 
 # La fonction summary() affiche une synthèse du tableau : 
 summary(penguins)
+
+# On peut noter que certaines variables sont traitées comme étant quantitatives, et les
+# statistiques descriptives (moyenne, médiane, ...) sont calculées alors
+# qu'elles n'ont aucun sens (ex : `Sample Number`, `Date Egg`)
 
 ## 3.5 Explorer les données manquantes ----
 
 # Compter le nombre de données manquantes par variable
 colSums(is.na(penguins))
 
+# Autres commandes utiles :
+sum(is.na(penguins))              # nb total de NA dans le tableau
+anyNA(penguins)                   # y a-t-il au moins un NA ? (TRUE/FALSE)
+sum(complete.cases(penguins))     # nb de lignes sans aucun NA
+
 ### 3.5.1 Données manquantes par variable ----
+
+# Le package {naniar} propose des fonctions d'exploration des données 
+# manquantes.
 
 # Afficher le nombre et la proportion de NA par variable
 miss_var_summary(penguins) |> 
@@ -192,17 +365,25 @@ miss_var_summary(penguins) |>
   filter(n_miss != 0)
 
 # pct_miss : 
-# 11 NA / 344 observations = 3.20%
-# 2 NA / 344 observations = 0.581%
+# 290 NA / 344 observations = 84.3 %
+# 14 NA / 344 observations  = 4.07 %
+# 13 NA / 344 observations  = 3.78%
+# 11 NA / 344 observations  = 3.20%
+# ...
 
 # Table de contingence
 miss_var_table(penguins)
-# 3 variables n'ont aucune donnée manquante (3/8 = 37.5%)
-# 4 variables ont 2 données manquantes (4/8 = 50%)
-# 1 variable a 11 données manquantes (1/8 = 12.5%)
+
+# 9 variables n'ont aucune donnée manquante (9/17 = 52.9 %)
+# 4 variables ont 2 données manquantes      (4/17 = 23.5 %)
+# 1 variable a 11 données manquantes        (1/17 = 5.88 %)
+# ...
 
 # Visualiser le nombre de NA par variable
 gg_miss_var(penguins)
+
+# Visualiser le pourcentage de NA par variable
+gg_miss_var(penguins, show_pct = TRUE)
 
 ### 3.5.2 Données manquantes par observation ----
 
@@ -210,21 +391,21 @@ gg_miss_var(penguins)
 miss_case_summary(penguins) |> 
   # conserver les observations ayant au moins une donnée manquante
   filter(n_miss != 0)
-# pct_miss : 
-# 5 NA / 8 variables = 62.5%
-# 1 NA / 8 variables = 12.5%
 
-penguins |> 
-  # ajouter une colonne "index"
-  rowid_to_column() |>
-  # conserver les observations (lignes) ayant au moins 1 NA
-  filter(if_any(everything(), is.na))
+# pct_miss : 
+# 7 NA / 17 variables = 62.5 %
+# 3 NA / 17 variables = 17.6 %
+# 2 NA / 17 variables = 11.8 %
+# ...
+
 
 # Table de contingence
 miss_case_table(penguins)
-# 333 observations n'ont aucune donnée manquante (333/344 = 96.8%)
-# 9 observations ont 1 donnée manquante (9/344 = 2.62%)
-# 2 observations ont 2 données manquantes (2/344 = 0.581%)
+
+# 34 observations n'ont aucune donnée manquante (34/344 = 9.88 %)
+# 297 observations ont 1 donnée manquante       (297/344 = 86.3 %)
+# 8 observations ont 2 données manquantes       (8/344 = 2.33 %)
+# ...
 
 # Visualiser le nombre de données manquantes par observation
 gg_miss_case(penguins)
@@ -232,19 +413,49 @@ gg_miss_case(penguins)
 ### 3.5.3 Répartition des données manquantes ----
 
 # Visualiser la répartition des données manquantes à l'aide
-# d'un "upset plot" :
+# d'un "upset plot" (nécessite le package {UpSetR}).
+# Pour simplifier la lecture, on ignore les données manquantes de la variable
+# `Comments` et des variables `Delta ...` (variables qu'on ne conservera 
+# pas lors du nettoyage des données).
+
+penguins |> 
+  select(-Comments, -starts_with("Delta")) |> 
+  gg_miss_upset()
 
 gg_miss_upset(penguins)
 
 # Lecture : 
 #   - Barplot horizontal à gauche du plot :
-#       - 2 observations ont 1 NA dans les variables `bill_length_mm`, `bill_depth_mm`, 
-#         `flipper_length_mm` et `body_mass_g`
-#       - 11 observations ont 1 NA dans la variable `sex`
+#       - 2 observations ont 1 NA dans les variables `Culmen Length (mm)`, 
+#         `Culmen Depth (mm)`, `Flipper Length (mm)` et `Body Mass (g)`
+#       - 11 observations ont 1 NA dans la variable `Sex`
 #   - Barplot vertical et liens entre variables au centre du plot :
 #       - 9 observations ont 1 NA dans la variable `sex`
-#       - 2 observations ont 1 NA dans les variables `bill_length_mm`, `bill_depth_mm`, 
-#         `flipper_length_mm`, `body_mass_g` et `sex` 
+#       - 2 observations ont 1 NA dans les variables `Culmen Length (mm)`, 
+#         `Culmen Depth (mm)`,  `Flipper Length (mm)`, `Body Mass (g)` et `Sex` 
+
+### 3.5.4 Pourquoi les données sont-elles manquantes ? ----
+
+# Avant de supprimer ou de remplacer des NA, il faut se poser la question de
+# leur présence.
+
+# La classification de Rubin distingue :
+#   - MCAR (Missing Completely At Random) : l'absence est due au hasard pur
+#     (ex : problème d'instrument de mesure). Les données restantes restent
+#     représentatives.
+#   - MAR (Missing At Random) : l'absence dépend d'une autre variable
+#     observée (ex : le sexe est plus souvent non déterminé sur une espèce
+#     ou sur une île donnée).
+#   - MNAR (Missing Not At Random) : l'absence dépend de la valeur manquante
+#     elle-même (ex : individus trop petits pour être mesurés).
+# 
+# Supprimer les NA sans réfléchir peut introduire un biais si les données ne
+# sont pas MCAR.
+
+# Les données manquantes sont-elles réparties de façon homogène
+# entre les espèces ?
+gg_miss_var(penguins, facet = Species)
+
 
 
 # 5. Nettoyer les données ----
