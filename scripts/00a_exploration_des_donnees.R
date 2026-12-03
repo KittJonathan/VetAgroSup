@@ -89,7 +89,8 @@ pkgs <- c(
   "naniar",            # exploration des données manquantes
   "scales",            # modification des axes d'une figure
   "rstatix",           # statistiques descriptives
-  "janitor"            # nettoyage des données + tables de contingence
+  "janitor",           # nettoyage des données + tables de contingence
+  "arrow"              # exporter des données avec leurs métadonnées
 )
 
 
@@ -114,6 +115,7 @@ library(naniar)
 library(scales)
 library(rstatix)
 library(janitor)
+library(arrow)
 
 # Au chargement de {tidyverse}, R affiche des "conflits" 
 # (ex : `filter()` masks `stats::filter()`). 
@@ -549,8 +551,6 @@ penguins_clean |>
 
 # 5. Exporter les données ----
 
-
-
 # Nous souhaitons exporter ce tableau de données nettoyées pour la suite
 # des analyses.
 # En exportant dans un format "classique" (.csv, .txt, ...), l'information
@@ -563,7 +563,7 @@ dir.create("data", showWarnings = TRUE)
 # Il existe plusieurs solutions pour exporter le tableau tout en conservant
 # les métadonnées : 
 
-# Exporter au format RDS (recommandé : simple, natif R, un objet par fichier)
+# 1) Exporter au format RDS (recommandé : simple, natif R, un objet par fichier)
 saveRDS(penguins_clean, "data/penguins_clean.rds")
 
 # `readRDS()` seule affiche les données mais ne les stocke pas.
@@ -575,15 +575,24 @@ penguins_rds <- readRDS("data/penguins_clean.rds")
 # Vérifier que l'objet importé est identique à l'objet exporté
 identical(penguins_clean, penguins_rds)
 
+# 2) Exporter au format `parquet` (utile pour les données volumineuses, et
+# lisible par d'autres langages comme Python)
 
-# Exporter au format RData
-save(penguins_clean, file = "data/penguins_clean.RData")
-load("data/penguins_clean.RData")  # charge les données dans l'environnement
+write_parquet(penguins_clean, "data/penguins_clean.parquet")
+penguins_parquet <- arrow::read_parquet("data/penguins_clean.parquet")
+head(penguins_parquet)
 
-# Exporter au format `parquet` (utile pour les données volumineuses)
-arrow::write_parquet(penguins_clean, "data/penguins_clean.parquet")
-arrow::read_parquet("data/penguins_clean.parquet")
+# Si on exporte les données nettoyées dans un format `.csv`, les
+# métadonnées sont perdues
+write_csv(penguins_clean, "data/penguins_clean.csv")
+penguins_csv <- read_csv("data/penguins_clean.csv")
+glimpse(penguins_csv)
 
-# Exporter au format `feather`
-feather::write_feather(penguins_clean, "data/penguins_clean.feather")
-feather::read_feather("data/penguins_clean.feather")
+# On peut définir à nouveau quelles variables sont des facteurs :
+penguins_csv |> 
+  mutate(across(where(is.character), as.factor))
+
+# Si le jeu de données est déjà connu, on peut également définir les 
+# types des variables dans la fonction read_csv() :
+read_csv("data/penguins_clean.csv",
+         col_types = "ffddddff")
