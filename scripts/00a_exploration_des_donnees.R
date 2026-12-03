@@ -93,10 +93,6 @@ pkgs <- c(
   "arrow"              # exporter des données avec leurs métadonnées
 )
 
-
-# install.packages("naniar")
-# install.packages("arrow")
-
 # Vérifier si les packages sont déjà présents, et les installer si nécessaire
 
 missing_pkgs <- setdiff(pkgs, rownames(installed.packages()))
@@ -123,15 +119,6 @@ library(arrow)
 # et c'est celle du dernier package chargé qui est utilisée par défaut. 
 # On peut préciser la fonction voulue avec `package::fonction()` (cf. explication
 # du Namespace plus haut).
-
-
-# Charger les packages (à faire à CHAQUE nouvelle session R) :
-
-# library(arrow)              # exporter des données en conservant les métadonnées
-
-# Le package {arrow} (export en parquet) n'est pas chargé : on l'appelle
-# directement avec `arrow::` dans la section 5.
-# Le package {UpSetR} est nécessaire à `gg_miss_upset()` (section 3.5.3).
 
 # 2. Importer les données ----
 

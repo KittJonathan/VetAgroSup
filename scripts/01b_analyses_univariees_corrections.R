@@ -2,7 +2,6 @@
 
 # Table des matières ----
 
-# 0. Comment utiliser ce script
 # 1. Installer et charger les packages
 # 2. Importer les données
 # 3. Exploration des variables
@@ -19,23 +18,6 @@
 #     4.2 Moyenne d'une variable quantitative
 #     4.3 Proportions d'une variable qualitative
 
-# 0. Comment utiliser ce script ----
-
-# Pour exécuter une commande : se placer sur la ligne de la commande et utiliser 
-# la combinaison `Ctrl` + `Entrée`, ou cliquer sur `Run`
-
-# Pour exécuter plusieurs lignes : sélectionner les lignes à exécuter et utiliser
-# la combinaison `Ctrl` + `Entrée`, ou cliquer sur `Run`
-
-# Pour exécuter l'ensemble du script : utiliser la combinaison 
-# `Ctrl` + `Shift` + `Entrée`, ou cliquer sur `Source`
-
-# Pour afficher les différentes sections : cliquer sur l'icône 📄 à droite du script
-# (à côté de `Source`)
-
-# Pour replier les sections : `Alt` + `O`
-
-# Pour développer les sections : `Alt` + `Shift` + `O`
 
 # 1. Installer et charger les packages ----
 
@@ -65,190 +47,15 @@ library(patchwork)          # assemblage de figures
 # library(arrow)              # exporter des données en conservant les métadonnées
 # library(feather)            # exporter des données en conservant les métadonnées
 
-theme_set(theme_bw())       # thème ggplot2
 
-# Palette de couleurs {palmerpenguins}
-my_cols <- c("Adelie" = "darkorange",
-             "Chinstrap" = "purple",
-             "Gentoo" = "cyan4")
-
-# 2. Importer les données ----
-
-# Nous importons les données nettoyées du script `00_exploration_des_donnees.R`
-# si le fichier existe ; sinon, nous les nettoyons directement (mêmes opérations).
-
-if (file.exists("data/penguins_clean.rds")) {
-  penguins <- readRDS("data/penguins_clean.rds")
-} else {
-  penguins <- palmerpenguins::penguins |> 
-    # transformer la variable `year` en facteur
-    mutate(year = factor(year)) |> 
-    # supprimer les données manquantes
-    drop_na()
-}
-
-# ⌨️ Raccourci clavier pour insérer une flèche d'assignation : `Alt` + `-`
-
-# Vérifier les données importées
-glimpse(penguins)
-
-# Les 333 manchots constituent un ÉCHANTILLON. Les statistiques calculées 
-# (moyenne, écart-type, ...) sont des ESTIMATIONS de paramètres inconnus de la 
-# POPULATION (tous les manchots de ces îles). L'analyse univariée comprend :
-#   - la statistique descriptive : résumer l'échantillon (section 3)
-#   - la statistique inférentielle : quantifier l'incertitude de l'estimation 
-#     (intervalles de confiance, tests ; section 4)
 
 # 3. Exploration des variables ----
 
-# La nature de la variable détermine les outils à utiliser : 
-#   - qualitative nominale ......... pas d'ordre (espèce, île)
-#   - qualitative ordinale ......... modalités ordonnées (ex. : stade de maturité)
-#   - quantitative discrète ........ valeurs entières (ex. : nombre d'oeufs)
-#   - quantitative continue ........ toute valeur d'un intervalle (masse, longueur)
-# Attention : `year` est ici codée en facteur (qualitative), alors qu'il s'agit 
-# d'un nombre. Ce choix dépend de l'usage de la variable dans l'analyse.
-
-# La fonction skim() du package {skimr} affiche le détail des variables : 
-
-skim(penguins)
-
-## 3.1 Variables qualitatives ----
-
-### 3.1.1 Synthèse ----
-
-# Le package {datawizard} (de la suite {easystats}) propose des fonctions permettant
-# la description des variables.
-
-data_codebook(penguins |> select(where(is.factor)))
-
-### 3.1.2 Fréquence des observations ----
-
-# La fonction count() du package {dplyr} permet de compter les observations :
-penguins |> 
-  count(species)
-
-# L'argument `sort = TRUE` permet de trier les données par fréquence décroissante 
-penguins |> 
-  count(species, sort = TRUE)
-
-# Cette fonction est similaire à la fonction table()
-table(penguins$species)
-
-# Proportions (fréquences relatives) à partir d'un tableau d'effectifs :
-prop.table(table(penguins$species))
-
-# Il est possible de calculer les fréquences pour des combinaisons de variables 
-penguins |> 
-  count(species, island)
-
-# Par défaut, les combinaisons de variables n'ayant aucune observation sont 
-# retirées de la table de contingence. L'argument `.drop = FALSE` permet 
-# d'afficher toutes les combinaisons possibles (pour des variables de type facteur)
-penguins |> 
-  count(species, island, .drop = FALSE)
-
-# Les modalités sont triées selon l'ordre des niveaux du facteur (alphabétique 
-# par défaut) :
-levels(penguins$species)
-
-# Calculer manuellement les proportions par groupe
-penguins |> 
-  count(species, island, .drop = FALSE) |> 
-  mutate(prop = n / sum(n),
-         .by = species)
-
-# Note : l'argument `.by` permet de grouper les données pour la fonction mutate()
-#        Il est également possible d'utiliser la fonction group_by(), mais il 
-#        faudra dans ce cas ajouter la fonction ungroup() à la suite pour éviter
-#        de conserver une structure interne qui pourrait fausser les calculs suivants
-
-penguins |> 
-  count(species, island, .drop = FALSE) |> 
-  group_by(species) |> 
-  mutate(prop = n / sum(n)) |> 
-  ungroup()
-
-# Attention à la lecture : ces proportions sont calculées "par espèce" (chaque
-# espèce somme à 1 : « parmi les Adelie, quelle part vit sur chaque île ? »). 
-# Calculées "par île", elles répondent à une autre question (« parmi les manchots
-# d'une île, quelle part est Adelie ? »). Toujours préciser le dénominateur.
-penguins |> 
-  count(species, island, .drop = FALSE) |> 
-  mutate(prop = n / sum(n),
-         .by = island)
-
-### 3.1.3 Visualisation des fréquences ----
-
-# Le graphique de référence pour visualiser les fréquences des observations de
-# variables qualitatives est le bar plot.
-# (éviter le pie chart, la lecture des différences reposant sur des angles, 
-# ce qui est plus compliqué que la comparaison de hauteurs de barres).
-
-penguins |> 
-  ggplot(aes(x = species)) +
-  geom_bar()
-
-# Par défaut, les classes sont triées par ordre alphabétique. Une bonne pratique
-# de visualisation graphique consiste à ordonner les classes par ordre croissant
-# (ou décroissant) de fréquence. 
-# (Un véritable diagramme de Pareto ajoute à ce diagramme en barres trié la courbe
-# des fréquences cumulées.)
-
-# Le package {forcats} (de la suite {tidyverse}) propose des fonctions permettant
-# la manipulation des facteurs. Les noms de ces fonctions commencent par 'fct_' : 
-
-penguins |> 
-  ggplot(aes(x = fct_infreq(species))) +
-  geom_bar() +
-  labs(x = "species")
-
-penguins |> 
-  ggplot(aes(x = fct_rev(fct_infreq(species)))) +
-  geom_bar() +
-  labs(x = "species")
-
-# Afficher les effectifs sur les barres : 
-penguins |> 
-  ggplot(aes(x = fct_infreq(species))) +
-  geom_bar() +
-  geom_text(aes(label = after_stat(count)), stat = "count", vjust = -0.5) +
-  labs(x = "species")
-
-# Visualiser les fréquences de combinaisons de variables : 
-
-# 1) Fréquences absolues
-penguins |> 
-  ggplot(aes(x = species, fill = island)) +
-  geom_bar()
-
-# Barres côte à côte plutôt qu'empilées : facilite la comparaison entre îles
-penguins |> 
-  ggplot(aes(x = species, fill = island)) +
-  geom_bar(position = "dodge")
-
-# 2) Fréquences relatives
-penguins |> 
-  ggplot(aes(x = species, fill = island)) +
-  geom_bar(position = "fill") +
-  labs(y = "proportion")
 
 ## 3.2 Variables quantitatives ----
 
 ### 3.2.1 Synthèse : statistiques descriptives ----
 
-# La fonction get_summary_stats() du package {rstatix} permet de calculer
-# les statistiques descriptives de variables quantitatives :
-
-get_summary_stats(penguins)
-
-# L'argument `type` permet de sélectionner les statistiques descriptives
-# à afficher :
-
-get_summary_stats(penguins, type = "common")
-get_summary_stats(penguins, type = "robust")
-get_summary_stats(penguins, type = "mean_sd") 
-get_summary_stats(penguins, type = "five_number")
 
 # Statistiques par groupe :
 penguins |> 

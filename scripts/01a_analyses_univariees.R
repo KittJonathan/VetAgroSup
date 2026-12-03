@@ -6,7 +6,6 @@
 # 1. Installer et charger les packages
 # 2. Importer les données
 
-
 # 0. Comment utiliser ce script ----
 
 # Pour exécuter une commande : se placer sur la ligne de la commande et utiliser 
@@ -15,59 +14,152 @@
 # Pour exécuter plusieurs lignes : sélectionner les lignes à exécuter et utiliser
 # la combinaison `Ctrl` + `Entrée`, ou cliquer sur `Run`
 
-# Pour exécuter l'ensemble du script : utiliser la combinaison 
-# `Ctrl` + `Shift` + `Entrée`, ou cliquer sur `Source`
+# Pour exécuter l'ensemble du script en affichant les résultats dans la
+# console : utiliser la combinaison `Ctrl` + `Alt` + `R` (ou `Ctrl` + `Shift` + `Entrée`)
 
-# Pour afficher les différentes sections : cliquer sur l'icône 📄 à droite du script
-# (à côté de `Source`)
+# Dans un script, les lignes commençant par un `#` ne sont pas exécutées (on parle
+# de commentaires).
+# Un commentaire suivi d'au moins 4 tirets (`----`) permet d'insérer un titre
+# de section. Différents niveaux de titres peuvent être ajoutés en ajoutant des
+# `#` en début de ligne : 
+# `# Titre ----`  : titre de niveau 1
+# `## Sous-titre` : titre de niveau 2
+
+# Ces commentaires permettent de : 
+#   - structurer un script en définissant des sections, sous-sections, ...
+#   - inactiver des lignes de code (utile pour la résolution de bugs)
+
+# Raccourci clavier pour insérer ou retirer un commentaire :
+#     `Ctrl` + `Shift` + `C`
+
+# Raccourci clavier pour insérer un titre de niveau 1:
+#     `Ctrl` + `Shift` + `R`
+
+# Pour afficher les différentes sections : cliquer sur l'icône avec des lignes 
+# à droite du panneau script
 
 # Pour replier les sections : `Alt` + `O`
 
 # Pour développer les sections : `Alt` + `Shift` + `O`
 
+# Pour obtenir de l'aide :
+#   - sur une fonction ...... `?select`
+#   - sur un dataset ........ `?penguins_raw`
+
+# Note sur le Namespace :
+# Des foncionnalités supplémentaires sont accessibles à travers les "packages", 
+# qu'on installe à l'aide de la fonction `install.packages("dplyr")`.
+# Pour utiliser les fonctions proposées dans un package, il faut charger celui-ci
+# dans la session en cours à l'aide de la fonction `library(dplyr)`.
+# Le Namespace permet d'associer chaque fonction au package dont elle est issue.
+# Cela permet de différencier des fonctions qui porteraient le même nom dans
+# différents packages.
+
+# Dans certains scripts, toutes les fonctions sont associées à leur package en 
+# utilisant ce namespace, pour plusieurs raisons : 
+#   - si le package est installé sur l'ordinateur, cela évite d'utiliser `library()`
+#   - cela précise exactement quelle fonction est utilisée
+#   - il s'agit d'une bonne pratique dans le développement de packages appelés 
+#     à être partagés et diffusés
+
+# Exemple de la fonction `select` du package {dplyr} : 
+# dplyr::select()
+
 # 1. Installer et charger les packages ----
 
-# Décommenter les lignes ci-dessous si besoin et les exécuter pour 
-# télécharger les packages nécessaires
+# L'installation des packages sur l'ordinateur ne se fait
+# qu'une seule fois. Les packages nécessaires à l'exécution d'un script 
+# doivent être chargés dans la session.
 
-# install.packages("tidyverse")
-# install.packages("skimr")
-# install.packages("datawizard")
-# install.packages("rstatix")
-# install.packages("palmerpenguins")
+# Liste des packages à installer
+pkgs <- c(
+  "tidyverse",           # manipulation et visualisation des données
+  "palmerpenguins",      # jeu de données
+  "arrow",               # exporter des données avec leurs métadonnées
+  "skimr",               # synthèse détaillée des données
+  "datawizard",          # description des variables
+  "scales",              # modification des axes d'une figure
+  "rstatix"              # statistiques descriptives
+  # "naniar",            # exploration des données manquantes
+  # "janitor",           # nettoyage des données + tables de contingence
+)
 
-# ⌨️ Raccourci clavier pour insérer ou retirer un commentaire : 
-#     `Ctrl` + `Shift` + `C`
+# Vérifier si les packages sont déjà présents, et les installer si nécessaire
 
-# Charger les packages :
+missing_pkgs <- setdiff(pkgs, rownames(installed.packages()))
 
-library(tidyverse)          # manipulation et visualisation des données
-library(skimr)              # exploration des données
-library(datawizard)         # description des variables
-library(rstatix)            # calculs et tests statistiques
-# library(naniar)             # exploration des données manquantes
-# library(arrow)              # exporter des données en conservant les métadonnées
-# library(feather)            # exporter des données en conservant les métadonnées
-# library(palmerpenguins)     # jeu de données
+if (length(missing_pkgs) > 0) {
+  install.packages(missing_pkgs)
+}
+
+# Charger les packages nécessaires à l'exécution du script (à faire au début
+# de chaque session de travail)
+
+library(tidyverse)
+library(palmerpenguins)
+library(arrow)
+library(skimr)
+library(datawizard)
+library(scales)
+library(rstatix)
+# library(naniar)
+# library(janitor)
+
+
+# Au chargement de {tidyverse}, R affiche des "conflits" 
+# (ex : `filter()` masks `stats::filter()`). 
+# Ce n'est pas une erreur : deux packages possèdent une fonction du même nom,
+# et c'est celle du dernier package chargé qui est utilisée par défaut. 
+# On peut préciser la fonction voulue avec `package::fonction()` (cf. explication
+# du Namespace plus haut).
+
+# Définir le thème pour les figures ggplot2
+
+theme_set(theme_bw())
 
 # 2. Importer les données ----
 
-# Nous importons les données nettoyées du script `00_exploration_des_donnees.R`
-penguins <- readRDS("data/penguins_clean.rds")
+# Nous importons les données nettoyées du script `00_exploration_des_donnees.R`.
+# Les données nettoyées ont été exportées au format `.parquet`, ce qui permet de
+# conserver les métadonnées (variables de type facteur en particulier)
+
+penguins <- read_parquet("data/penguins_clean.parquet")
+
+# ⌨️ Raccourci clavier pour insérer une flèche d'assignation : # `Alt` + `-`
+
+# Nous avions également exporté les données au format .rds
+
+# penguins <- read_rds("data/penguins_clean.rds")
 
 # Si besoin, exécuter le code ci-dessous pour nettoyer les données
+
 penguins <- palmerpenguins::penguins |> 
   # transformer la variable `year` en facteur
   mutate(year = factor(year)) |> 
-  # supprimer les données manquantes
-  drop_na()
+  # supprimer les données manquantes pour les variables numériques
+  drop_na(where(is.numeric))
 
 # Vérifier les données importées
 glimpse(penguins)
 
-# ⌨️ Raccourci clavier pour insérer une flèche d'assignation : # `Alt` + `-`
+# Les 342 manchots constituent un échantillon. 
+# Les statistiques calculées (moyenne, écart-type, ...) sont des estimations
+# de paramètres inconnus de la population (tous les manchots de ces îles). 
+
+# L'analyse univariée comprend :
+#   - la statistique descriptive : résumer l'échantillon
+#   - la statistique inférentielle : quantifier l'incertitude de l'estimation 
 
 # 3. Exploration des variables ----
+
+# La nature de la variable détermine les outils à utiliser : 
+
+#   - qualitative nominale ......... modalités (espèce, île)
+#   - qualitative ordinale ......... modalités ordonnées (aucune dans notre cas)
+
+#   - quantitative discrète ........ valeurs entières (ex. : masse)
+#   - quantitative continue ........ toute valeur d'un intervalle (ex : longueur du bec)
+
 
 # La fonction skim() du package {skimr} affiche le détail des variables : 
 
@@ -95,17 +187,31 @@ penguins |>
 # Cette fonction est similaire à la fonction table()
 table(penguins$species)
 
+# Proportions (fréquences relatives) à partir d'un tableau d'effectifs :
+prop.table(table(penguins$species))
+
 # Il est possible de calculer les fréquences pour des combinaisons de variables 
 penguins |> 
   count(species, island)
 
 # Par défaut, les combinaisons de variables n'ayant aucune observation sont 
 # retirées de la table de contingence. L'argument `.drop = FALSE` permet 
-# d'afficher toutes les combinaisons possibles
+# d'afficher toutes les combinaisons possibles (pour des variables de type
+# facteur)
 penguins |> 
   count(species, island, .drop = FALSE)
 
-# Les données sont triées par ordre alphabétique
+# Une autre façon de faire consiste à ajouter les combinaisons possibles
+# mais non présentes dans les données à l'aide de la fonction complete()
+penguins |> 
+  count(species, island) |> 
+  complete(species, island,
+           fill = list(n = 0))
+
+# Les modalités sont triées selon l'ordre des niveaux du facteur (alphabétique 
+# par défaut) :
+levels(penguins$species)
+levels(penguins$island)
 
 # Calculer manuellement les proportions par groupe
 penguins |> 
@@ -124,6 +230,18 @@ penguins |>
   mutate(prop = n / sum(n)) |> 
   ungroup()
 
+# Attention à la lecture : ces proportions sont calculées "par espèce" (chaque
+# espèce somme à 1 : « parmi les manchots de l'espèce Adelie, 
+# quelle part vit sur chaque île ? »). 
+
+# Calculées "par île", elles répondent à une autre question (« parmi les manchots
+# d'une île, quelle part appartiennent à l'espèce Adelie ? »). 
+
+penguins |> 
+  count(species, island, .drop = FALSE) |> 
+  mutate(prop = n / sum(n),
+         .by = island)
+
 ### 3.1.3 Visualisation des fréquences ----
 
 # Le graphique de référence pour visualiser les fréquences des observations de
@@ -137,30 +255,55 @@ penguins |>
 
 # Par défaut, les classes sont triées par ordre alphabétique. Une bonne pratique
 # de visualisation graphique consiste à ordonner les classes par ordre croissant
-# (ou décroissant). On parle alors de diagramme de Pareto.
+# (ou décroissant) de fréquence.
 
 # Le package {forcats} (de la suite {tidyverse}) propose des fonctions permettant
 # la manipulation des facteurs. Les noms de ces fonctions commencent par 'fct_' : 
 
 penguins |> 
   ggplot(aes(x = fct_infreq(species))) +
-  geom_bar()
+  geom_bar() +
+  labs(x = "species")
 
 penguins |> 
   ggplot(aes(x = fct_rev(fct_infreq(species)))) +
-  geom_bar()
+  geom_bar() +
+  labs(x = "species")
+
+# Afficher les effectifs sur les barres (et réduire leur largeur) : 
+penguins |> 
+  ggplot(aes(x = fct_infreq(species))) +
+  geom_bar(width = 0.7) +
+  geom_text(aes(label = after_stat(count)), 
+            stat = "count", 
+            vjust = -0.5  # ajuster l'alignement vertical
+            ) +
+  labs(x = "species")
+
 
 # Visualiser les fréquences de combinaisons de variables : 
 
 # 1) Fréquences absolues
 penguins |> 
-  ggplot(aes(x = species, fill = island)) +
+  ggplot(aes(x = fct_infreq(species), fill = island)) +
   geom_bar()
 
 # 2) Fréquences relatives
 penguins |> 
-  ggplot(aes(x = species, fill = island)) +
-  geom_bar(position = "fill")
+  ggplot(aes(x = fct_infreq(species), fill = island)) +
+  geom_bar(position = "fill") +
+  labs(y = "proportion")
+
+# Le package {scales} permet d'afficher les proportions en %,
+# à l'aide de la fonction percent_format() utilisée dans la fonction {ggplot2}
+# scale_y_continuous() - qui permet de définir les limites, intervalles et 
+# étiquettes de l'axe
+penguins |> 
+  ggplot(aes(x = fct_infreq(species), fill = island)) +
+  geom_bar(position = "fill") +
+  scale_y_continuous(labels = percent_format()) +
+  labs(y = "proportion")
+
 
 ## 3.2 Variables quantitatives ----
 
