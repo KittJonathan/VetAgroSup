@@ -87,6 +87,8 @@ pkgs <- c(
   "palmerpenguins",    # jeu de données
   "skimr",             # synthèse détaillée des données
   "naniar",            # exploration des données manquantes
+  "scales",            # modification des axes d'une figure
+  "rstatix",           # statistiques descriptives
   "janitor"            # nettoyage des données + tables de contingence
 )
 
@@ -109,6 +111,8 @@ library(tidyverse)
 library(palmerpenguins)
 library(skimr)
 library(naniar)
+library(scales)
+library(rstatix)
 library(janitor)
 
 # Au chargement de {tidyverse}, R affiche des "conflits" 
@@ -121,9 +125,6 @@ library(janitor)
 
 # Charger les packages (à faire à CHAQUE nouvelle session R) :
 
-# library(skimr)              # exploration des données
-# library(naniar)             # exploration des données manquantes
-# library(palmerpenguins)     # jeu de données
 # library(arrow)              # exporter des données en conservant les métadonnées
 
 # Le package {arrow} (export en parquet) n'est pas chargé : on l'appelle
@@ -232,8 +233,8 @@ tail(penguins, n = 4)
 # Dans R, les tirages aléatoires sont en réalité "pseudo-aléatoires" : ils sont
 # produits par un algorithme déterministe qui, à partir d'un état de départ
 # (la "graine" ou "seed") génère une suite de nombres d'apparence aléatoire.
-# Fixer la graine avec `set.seed()` (ex : 123, 42, 2026, ...) impose cet état
-# de départ : on obtient alors exactement le même tirage à chaque exécution.
+# Fixer la graine avec `set.seed(seed = ...)` (ex : 123, 42, 2026, ...) impose cet 
+# état de départ : on obtient alors exactement le même tirage à chaque exécution.
 # C'est ce qui rend les analyses reproductibles (par un collègue, un relecteur,
 # ou vous dans six mois).
 
@@ -367,8 +368,7 @@ miss_var_summary(penguins) |>
 # pct_miss : 
 # 290 NA / 344 observations = 84.3 %
 # 14 NA / 344 observations  = 4.07 %
-# 13 NA / 344 observations  = 3.78%
-# 11 NA / 344 observations  = 3.20%
+# 13 NA / 344 observations  = 3.78 %
 # ...
 
 # Table de contingence
@@ -414,6 +414,7 @@ gg_miss_case(penguins)
 
 # Visualiser la répartition des données manquantes à l'aide
 # d'un "upset plot" (nécessite le package {UpSetR}).
+
 # Pour simplifier la lecture, on ignore les données manquantes de la variable
 # `Comments` et des variables `Delta ...` (variables qu'on ne conservera 
 # pas lors du nettoyage des données).
@@ -422,15 +423,13 @@ penguins |>
   select(-Comments, -starts_with("Delta")) |> 
   gg_miss_upset()
 
-gg_miss_upset(penguins)
-
 # Lecture : 
 #   - Barplot horizontal à gauche du plot :
 #       - 2 observations ont 1 NA dans les variables `Culmen Length (mm)`, 
 #         `Culmen Depth (mm)`, `Flipper Length (mm)` et `Body Mass (g)`
 #       - 11 observations ont 1 NA dans la variable `Sex`
 #   - Barplot vertical et liens entre variables au centre du plot :
-#       - 9 observations ont 1 NA dans la variable `sex`
+#       - 9 observations ont 1 NA dans la variable `Sex`
 #       - 2 observations ont 1 NA dans les variables `Culmen Length (mm)`, 
 #         `Culmen Depth (mm)`,  `Flipper Length (mm)`, `Body Mass (g)` et `Sex` 
 
@@ -456,19 +455,101 @@ gg_miss_upset(penguins)
 # entre les espèces ?
 gg_miss_var(penguins, facet = Species)
 
+# 4. Nettoyer les données ----
 
+# Après avoir exploré les données, nous allons les nettoyer.
 
-# 5. Nettoyer les données ----
+# Attention !! On ne modifie JAMAIS le fichier de données brutes. 
+# Toutes les transformations sont écrites dans le script, qui garde la trace 
+# de chaque décision (et la justifie).
 
-# Suite à l'exploration des données, nous décidons de : 
-# - transformer la variable `year` en facteur
-# - supprimer les observations ayant des NA
+# Liste des modifications :
+
+#   1) Renommer les variables (présence de minuscules, majuscules, especes,
+#      caractères spéciaux). Il existe différentes conventions de nommage,
+#      nous utilisons le "snake_case" : tout en minuscules, mots séparés par
+#      des "underscores" (`_`)
+
+#   2) Modifier le nom des variables `Culmen Length` et `Culmen Depth`
+#      en `bill_length_mm` et `bill_depth_mm` (pour respecter les noms 
+#      utilisés dans le jeu de données nettoyé du package)
+
+#   3) Créer une nouvelle variable `year` contenant l'année de ponte,
+#      extraite à partir de la variable `Date Egg`
+
+#   4) Modifier les noms d'espèces en Adelie, Chinstrap, Gentoo
+
+#   5) Supprimer des variables 
+#      - `studyName`, `Sample Number`, `Individual ID`, `Clutch Completion`,
+#        `Delta 15 N (o/oo)`, `Delta 13 C (o/oo)` et `Comments`
+#         -> ces variables sont absentes des données nettoyées du package
+#      - `Region`, `Stage`
+#         -> ces variables qualitatives n'ont qu'une seule modalité
+#      Plutôt que de supprimer ces variables, nous allons préciser les
+#      variables à conserver
+
+#   6) Modifier les chaînes de caractères de la variable `sex` en minuscules
+
+#   7) Transformer les variables qualitatives en facteurs
+#      - `species`, `island`, `sex`, `year`
+
+#   8) Supprimer les observations n'ayant aucune mesure pour les variables
+#      quantitatives
+
+# Toutes ces modifications sont stockées dans un nouvel objet `penguins_clean`
+
+# Il existe souvent différentes façons de faire la même chose : 
+#   - supprimer ou conserver des variables
+#   - renommer des variables avec rename() ou avec select()
+#   - déplacer des variables avec relocate() ou avec select()
+#   - créer une nouvelle variable avec mutate(), la déplacer avec select() et 
+#     supprimer la variable d'origine ou ou combiner les trois opérations dans
+#     mutate(new_var = old_var, .after = ..., .keep = "unused")
 
 penguins_clean <- penguins |> 
-  # transformer la variable `year` en facteur
-  mutate(year = factor(year)) |> 
-  # supprimer les données manquantes
-  drop_na()
+  # Convention de nommage des variables -> snake case
+  clean_names(case = "snake") |> 
+  # Renommer les variables "culmen" en "bill"
+  rename(
+    bill_length_mm = culmen_length_mm,
+    bill_depth_mm = culmen_depth_mm
+  ) |> 
+  # Extraire l'année de ponte
+  mutate(
+    year = year(date_egg),
+    .after = date_egg,
+    .keep = "unused"
+  ) |> 
+  # Modifier les noms d'espèces
+  mutate(
+    species = word(string = species, start = 1, end = 1)
+  ) |> 
+  # Conserver les variables qui serviront pour la suite des analyses
+  select(species, island, ends_with("mm"), body_mass_g, sex, year) |> 
+  # Modifier les chaînes de caractères de la variable `sex` en minuscules
+  mutate(sex = str_to_lower(sex)) |> 
+  # Transformer les variables qualitatives en facteurs
+  mutate(
+    across(.cols = c(where(is.character), year),
+           .fns = as.factor)
+    ) |> 
+  # Supprimer les observations n'ayant aucune mesure quantitative
+  drop_na(where(is.numeric))
+
+# Le package {janitor} propose la fonction remove_constant() permettant de supprimer 
+# les variables qualitatives n'ayant qu'une seule modalité. On parle dans ce
+# cas de code "dynamique" : ces variables seront supprimées sans que l'on ait
+# à préciser leurs noms, ce qui rendra ce code valable pour n'importe quel
+# jeu de données.
+# L'argument `quiet = FALSE` permet d'afficher les variables supprimées
+
+penguins_clean |> 
+  filter(species == "Adelie", island == "Torgersen", year == 2007) |> 
+  remove_constant(quiet = FALSE)
+
+# 5. Exporter les données ----
+
+
 
 # Nous souhaitons exporter ce tableau de données nettoyées pour la suite
 # des analyses.
@@ -476,12 +557,24 @@ penguins_clean <- penguins |>
 # des types de variables est perdue, et les variables concernées devront
 # à nouveau être modifiées
 
+# Nous créons un dossier "data" (s'il n'existe pas déjà)
+dir.create("data", showWarnings = TRUE)
+
 # Il existe plusieurs solutions pour exporter le tableau tout en conservant
 # les métadonnées : 
 
-# Exporter au format RDS
+# Exporter au format RDS (recommandé : simple, natif R, un objet par fichier)
 saveRDS(penguins_clean, "data/penguins_clean.rds")
-readRDS("data/penguins_clean.rds") # lit les données
+
+# `readRDS()` seule affiche les données mais ne les stocke pas.
+readRDS("data/penguins_clean.rds")
+
+# Il faut assigner le résultat dans un objet :
+penguins_rds <- readRDS("data/penguins_clean.rds")
+
+# Vérifier que l'objet importé est identique à l'objet exporté
+identical(penguins_clean, penguins_rds)
+
 
 # Exporter au format RData
 save(penguins_clean, file = "data/penguins_clean.RData")

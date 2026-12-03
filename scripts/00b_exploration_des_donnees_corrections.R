@@ -5,18 +5,9 @@
 
 ## 3.6 Explorer les distributions et les relations ----
 
-# Explorer = décrire chaque variable, puis les relier entre elles. Les
-# graphiques sont ici plus informatifs que les chiffres seuls.
 
 ### 3.6.1 Une variable à la fois ----
 
-# Variable qualitative : effectifs par modalité
-penguins |> count(Species)
-penguins |> count(Island)
-penguins |> count(Sex)             # les NA sont comptés comme une modalité
-
-# Plan "croisé" : le jeu de données est-il équilibré ?
-penguins |> count(Species, Island, Sex)
 
 # Variable quantitative : histogramme
 # (R signale les lignes retirées du graphique à cause des NA)

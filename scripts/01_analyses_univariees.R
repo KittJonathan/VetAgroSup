@@ -336,3 +336,255 @@ ggplot(data = tibble(x = c(47.57 - 4 * 3.11 , 47.57 + 4 * 3.11)), aes(x)) +
   stat_function(fun = dnorm, args = list(mean = 47.57, sd = 3.11),
                 linewidth = 1, color = "steelblue") +
   geom_density(data = filter(penguins, species == "Gentoo"), aes(x = bill_length_mm))
+
+
+# A replacer dans le script ----
+
+## 3.6 Explorer les distributions et les relations ----
+
+# Nous allons décrire chaque variable, puis voir s'il existe des relations
+# entre variables.
+# La visualisation des données à l'aide de figures est une étape primordiale
+# dans l'exploration des données (ne pas se contenter de statistiques
+# descriptives)
+
+### 3.6.1 Variables qualitatives ----
+
+# La fonction count() du package {dplyr} permet de compter les effectifs
+# par modalité
+
+penguins |> 
+  count(Species)
+
+# Les modalités sont triées par ordre alphabétique.
+# L'argument `sort = TRUE` permet de trier par ordre décroissant de fréquence
+
+penguins |> 
+  count(Species, sort = TRUE)
+
+# S'il existe des données manquantes dans une variable, elles sont prises en
+# compte
+
+penguins |> 
+  count(Sex)
+
+# La fonction count() permet de générer une table de contingence sur plusieurs
+# variables qualitatives
+
+penguins |> 
+  count(Species, Island)
+
+# Seules les combinaisons existantes sont affichées. Pour retourner toutes
+# les combinaisons possibles entre les deux variables, on peut utiliser
+# la fonction complete() en précisant les variables utilisées.
+# Par défaut, une combinaison sans observation affiche un `NA`.
+
+penguins |> 
+  count(Species, Island) |> 
+  complete(Species, Island)
+
+# Pour remplacer les `NA` par des `0` : 
+
+penguins |> 
+  count(Species, Island) |> 
+  complete(Species, Island, fill = list(n = 0))
+
+# La visualisation de choix pour des variables qualitatives est un bar plot.
+# Nous utilisons le package {ggplot2} et la fonction geom_bar().
+# Le principe d'un ggplot consiste à "mapper" des variables sur des éléments
+# graphiques, à l'aide de la fonction aes() ("aesthetics").
+
+# Un ggplot se construit par couches successives, à l'aide de l'opérateur `+`,
+# placé à la fin d'une ligne.
+
+penguins |> 
+  ggplot(aes(x = Species)) +
+  geom_bar()
+
+# Par défaut, les modalités sont triées par ordre alphabétique.
+# Le package {forcats} (dans la suite {tidyverse}) propose des fonctions de
+# manipulation des facteurs, ces fonctions portent des noms commençant par `fct_`
+
+penguins |> 
+  ggplot(aes(x = fct_infreq(Species))) +
+  geom_bar()
+
+# Nous allons raccourcir les noms des modalités pour simplifier la lecture
+# de la figure. Le package {stringr} (suite {tidyverse}) propose des fonctions
+# de manipulation des chaînes de caractères. Nous allons simplement conserver
+# les noms des espèces (Adelie, Gentoo et Chinstrap).
+# Nous créons une nouvelle variable `Species_short` que nous plaçons à la suite
+# de la variable d'origine `Species` (par défaut, une nouvelle colonne créée à
+# l'aide de la fonction mutate() sera placée à la fin du tableau).
+
+penguins |> 
+  mutate(Species_short = word(Species, start = 1, end = 1),
+         .after = Species)
+
+# Nous pouvons enchaîner cette étape de manipulation avec un ggplot
+
+penguins |> 
+  mutate(Species_short = word(Species, start = 1, end = 1),
+         .after = Species) |> 
+  ggplot(aes(x = fct_infreq(Species_short))) +
+  geom_bar()
+
+# Nous réduisons la largeur des barres
+
+penguins |> 
+  mutate(Species_short = word(Species, start = 1, end = 1),
+         .after = Species) |> 
+  ggplot(aes(x = fct_infreq(Species_short))) +
+  geom_bar(width = 0.6)
+
+# Un ggplot peut être stocké dans un objet, ce qui permet de l'exporter (par 
+# exemple au format .png) et de le modifier en ajoutant de nouvelles couches.
+
+species_freq <- penguins |> 
+  mutate(Species_short = word(Species, start = 1, end = 1),
+         .after = Species) |> 
+  ggplot(aes(x = fct_infreq(Species_short))) +
+  geom_bar(width = 0.6)
+
+species_freq
+
+# Nous ajoutons un titre et modifions les étiquettes des axes
+
+species_freq +
+  labs(
+    title = "Nombre d'individus par espèce",
+    x = "Espèce",
+    y = "Nombre d'individus",
+    caption = "Données : {palmerpenguins}")
+
+# Nous écrasons l'objet `species_freq` avec cet ajout
+
+species_freq <- species_freq +
+  labs(
+    title = "Nombre d'individus par espèce",
+    x = "Espèce",
+    y = "Nombre d'individus",
+    caption = "Données : {palmerpenguins}")
+
+species_freq
+
+# Le package {ggplot2} propose plusieurs thèmes :
+
+species_freq +
+  theme_classic()
+
+species_freq +
+  theme_light()
+
+species_freq +
+  theme_minimal()
+
+# Nous utilisons le thème `bw` 
+
+species_freq <- species_freq +
+  theme_bw()
+
+species_freq
+
+# Le thème peut être défini pour l'ensemble des figures d'une session :
+
+theme_set(theme_bw())
+
+# Pour exporter une figure, il existe deux façons de faire : 
+#   - dans le panneau "Plots", cliquer sur "Export"
+#   - en ligne de commande (option à privilégier)
+
+ggsave(
+  # Emplacement et nom du fichier (créer un dossier "figs/" dans le répertoire de travail)
+  filename = "figs/species_freq.png", 
+  # Nom de l'objet à exporter (par défaut, la dernière figure)
+  plot = species_freq,
+  # Résolution de la figure en pixels
+  dpi = 320,
+  # Largeur de la figure (320 * 12 = 3840 pixels)
+  width = 12,
+  # Hauteur de la figure (320 * 6 = 1920 pixels)
+  height = 6
+)
+
+# Il est recommandé d'exporter les figures de cette façon et de les modifier en 
+# fonction du résultat visuel obtenu, plutôt que de se fier à l'aperçu du panneau "Plots".
+# Cela évite les mauvaises surprises lors de l'export de plots complexes (taille de la police,
+# marges, ...)
+
+# Un bar plot permet de représenter les fréquences d'observations pour des combinaisons de 
+# variables qualitatives, en mappant l'une des variables à la couleur de remplissage 
+# des barres. Le titre de la légende peut être modifié en conséquence.
+
+penguins |> 
+  mutate(Species_short = word(Species, start = 1, end = 1),
+         .after = Species) |> 
+  ggplot(aes(x = fct_infreq(Species_short),
+             fill = Island)) +
+  geom_bar(width = 0.6) +
+  labs(
+    title = "Nombre d'individus par espèce et par île",
+    x = "Espèce",
+    y = "Nombre d'individus",
+    fill = "Île",
+    caption = "Données : {palmerpenguins}")
+
+# Par défaut, les fréquences absolues sont représentées.
+# Pour représenter les fréquences relatives, on utilise l'argument
+# `position` (par défaut, position = "stack")
+
+penguins |> 
+  mutate(Species_short = word(Species, start = 1, end = 1),
+         .after = Species) |> 
+  ggplot(aes(x = fct_infreq(Species_short),
+             fill = Island)) +
+  geom_bar(width = 0.6,
+           position = "fill") +
+  labs(
+    title = "Proportion d'individus par espèce et par île",
+    x = "Espèce",
+    y = "Proportion d'individus",
+    fill = "Île",
+    caption = "Données : {palmerpenguins}")
+
+# Par défaut, l'axe des ordonnées s'étend de 0 à 1.
+# Le package {scales} permet d'afficher des pourcentages
+
+penguins |> 
+  mutate(Species_short = word(Species, start = 1, end = 1),
+         .after = Species) |> 
+  ggplot(aes(x = fct_infreq(Species_short),
+             fill = Island)) +
+  geom_bar(width = 0.6,
+           position = "fill") +
+  scale_y_continuous(labels = label_percent()) +
+  labs(
+    title = "Proportion d'individus par espèce et par île",
+    x = "Espèce",
+    y = "Proportion d'individus",
+    fill = "Île",
+    caption = "Données : {palmerpenguins}")
+
+### 3.6.2 Variables quantitatives ----
+
+# La fonction summary() permet de calculer les statistiques descriptives
+# d'une variable quantitative 
+
+summary(penguins$`Flipper Length (mm)`)
+
+# Le package {rstatix} propose des fonctions permettant de calculer ces
+# statistiques descriptives. La fonction get_summary_stats() calcule ces 
+# statistiques pour les variables de type numérique.
+
+get_summary_stats(penguins)
+
+# L'argument "type" permet de choisir les statistiques à afficher
+
+get_summary_stats(penguins, type = "mean_sd")
+get_summary_stats(penguins, type = "five_number")
+get_summary_stats(penguins, type = "robust")
+
+# Plusieurs types de figures existent pour représenter la distribution
+# d'une variable quantitative : 
+
+# Histogramme
