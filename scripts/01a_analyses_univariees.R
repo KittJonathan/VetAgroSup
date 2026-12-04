@@ -79,7 +79,8 @@ pkgs <- c(
   "skimr",               # synthèse détaillée des données
   "datawizard",          # description des variables
   "scales",              # modification des axes d'une figure
-  "rstatix"              # statistiques descriptives
+  "rstatix",             # statistiques descriptives
+  "bayestestR"           # nécessaire pour la fonction describe_distribution() 
   # "naniar",            # exploration des données manquantes
   # "janitor",           # nettoyage des données + tables de contingence
 )
@@ -172,7 +173,8 @@ skim(penguins)
 # Le package {datawizard} (de la suite {easystats}) propose des fonctions permettant
 # la description des variables.
 
-data_codebook(penguins |> select(where(is.factor)))
+data_codebook(penguins |> 
+                select(where(is.factor)))
 
 ### 3.1.2 Fréquence des observations ----
 
@@ -309,6 +311,12 @@ penguins |>
 
 ### 3.2.1 Synthèse ----
 
+# La fonction data_codebook() appliquée sur des variables quantitatives
+# affiche pour chacune des variables : le nombre et la proportion de
+# données manquantes, l'étendue des valeus et le nombre d'observations
+
+data_codebook(select(penguins, where(is.numeric)))
+
 # La fonction get_summary_stats() du package {rstatix} permet de calculer
 # les statistiques descriptives de variables quantitatives :
 
@@ -322,41 +330,90 @@ get_summary_stats(penguins, type = "robust")
 get_summary_stats(penguins, type = "mean_sd") 
 get_summary_stats(penguins, type = "five_number")
 
-### 3.1.2 Description des variables ----
+# Comme pour des variables qualitatives, les variables quantitatives 
+# peuvent être agrégées par groupe(s) : 
+
+penguins |> 
+  group_by(species) |> 
+  get_summary_stats(type = "mean_sd")
+
+# Calcul des statistiques descriptives : 
+
+get_summary_stats(data = select(penguins, body_mass_g))
+
+x <- penguins$body_mass_g
+
+length(x)                # n
+min(x)                   # min
+max(x)                   # max
+range(x)                 # min + max
+median(x)                # median
+quantile(x)              # quartiles
+quantile(x)[2]           # q1
+quantile(x)[4]           # q3
+IQR(x)                   # iqr (inter-quartile range)
+mad(x)                   # mad (mean absolute deviation)
+mean(x)                  # mean
+sd(x)                    # sd (standard deviation)
+sd(x) / sqrt(length(x))  # se (standard error)
+sd(x) / mean(x)          # cv (coefficient of variation)
+qt(p = 0.975, df = length(x) - 1) * 
+
+# Marge d'erreur de l'intervalle de confiance de la moyenne à 95% (ci)
+se <- sd(x) / sqrt(length(x))
+t_crit <- qt(p = 0.975, df = length(x) - 1)
+se * t_crit
+
+### 3.2.2 Description des variables ----
 
 # La fonction describe_distribution() du package {datawizard} permet d'étudier
 # la distribution des variables quantitatives :
+
 describe_distribution(penguins)
 
-#### 3.1.2.1 Symétrie de la distribution ----
+# Cette fonction calcule les statistiques descriptives déjà calculées ci-dessus,
+# et ajouter deux éléments : 
 
-# La skewness décrit la symétrie de la distribution :
-# - skewness ~ 0 ...... distribution symétrique
-# - skewness < 0 ....... distribution biaisée négativement
-# - skewness > 0 ....... distribution biaisée positivement
+# - Skewness : décrit la symétrie de la distribution
+# - Kurtosis: décrit l'épaisseur des queues de la distribution
+
+# Il s'agit respectivement des moments d'ordre 3 et d'ordre 4 de la distribution.
+# Le moment d'ordre k est la moyenne des écarts à la moyenne élevés à la puissance k.
+#   - Ordre 1 : moyenne (position de la distribution)
+#   - Ordre 2 : variance (dispersion de la distribution)
+#   - Ordre 3 : asymétrie ou skewness (déséquilibre entre les deux côtés de la distribution)
+#   - Ordre 4 : applatissement ou kurtosis (poids des queues de la distribution)
+
+#### 3.2.2.1 Symétrie de la distribution ----
+
+# skewness ~ 0 ...... distribution symétrique
+# skewness < 0 ...... distribution biaisée négativement (queue étalée à gauche)
+# skewness > 0 ...... distribution biaisée positivement (queue étalée à droite)
 
 # Une variable avec un fort biais négatif aura une moyenne inférieure à la médiane
 # Une variable avec un fort biais positif aura une moyenne supérieure à la médiane
 
-# g1 = (sum((x - mean(x))^3) / n) / (sum((x - mean(x))^2) / n)^1.5
-# g2 = g1 * sqrt(n * (n - 1)) / (n - 2)
-# g3 = g1 * ((1 - 1 / n))^1.5
+# Il existe différentes méthodes de calcul de la skewness :
 
 x <- penguins$body_mass_g
 n <- length(x)
 
+# Type 1 (méthode classique)
 sk1 <- (sum((x - mean(x))^3) / n) / (sum((x - mean(x))^2) / n)^1.5
+
+# Type 2 (méthode utilisée dans SAS, SPSS)
 sk2 <- sk1 * sqrt(n * (n - 1)) / (n - 2)
+
+# Type 3 (méthode utilisée dans Minitab)
 sk3 <- sk1 * ((1 - 1 / n))^1.5
 
-all.equal(sk1, skewness(penguins$body_mass_g, type = "1")$Skewness)  # méthode classique
-all.equal(sk2, skewness(penguins$body_mass_g, type = "2")$Skewness)  # SAS, SPSS
-all.equal(sk3, skewness(penguins$body_mass_g, type = "3")$Skewness)  # Minitab
+# La fonction skewness() du package {datawiard} utilise par défaut le type 2
+sk2 == skewness(penguins$body_mass_g)$Skewness
 
-# Exemple : distribution de la variable `body_mass_g`
-
-# Le package {datawizard} propose des fonctions permet de calculer la skewness et la kurtosis
-datawizard::skewness(penguins$body_mass_g)
+# Pour préciser le type de calcul :
+skewness(penguins$body_mass_g, type = "1")
+skewness(penguins$body_mass_g, type = "2")
+skewness(penguins$body_mass_g, type = "3")
 
 # Visualisation : 
 penguins |> 
@@ -373,34 +430,74 @@ penguins |>
   labs(title = "Distribution de la masse",
        subtitle = paste0("Skew = ", round(skewness(penguins$body_mass_g), 2)))
 
-#### 3.1.2.1 Forme de la distribution ----
 
-# La kurtosis décrit l'épaisseur des queues la distribution (et pas la forme plus ou moins applatie du pic).
+#### 3.2.2.2 Forme de la distribution ----
+
+# La kurtosis décrit l'épaisseur des queues la distribution (et non forme plus ou moins applatie du pic).
 
 # Une distribution normale a une valeur de kurtosis ~ 3. 
 # On compare généralement une distribution a cette valeur : on parlera alors d'excès de 
 # kurtosis (~ 0 dans le cas d'une distribution normale)
 
 # - excès de kurtosis ~ 0 ...... distribution mésokurtique (similaire à une distribution suivant la loi normale)
-# - excès de kurtosis < 0 ....... distribution leptokurtique (queues plus épaisses qu'une distribution normale)
-# - excès de kurtosis > 0 ....... distribution platykurtique (queues moins épaisses qu'une distribution normale)
+# - excès de kurtosis > 0 ....... distribution leptokurtique (queues plus épaisses qu'une distribution normale)
+# - excès de kurtosis < 0 ....... distribution platykurtique (queues moins épaisses qu'une distribution normale)
+
+# Il existe différentes méthodes de calcul de la kurtosis :
 
 x <- penguins$body_mass_g
 n <- length(x)
 
+# Type 1 (méthode classique)
 ku1 <- n * sum((x - mean(x))^4) / (sum((x - mean(x))^2)^2) - 3
+
+# Type 2 (méthode utilisée dans SAS, SPSS)
 ku2 <- ((n + 1) * ku1 + 6) * (n - 1)/((n - 2) * (n - 3))
+
+# Type 3 (méthode utilisée dans Minitab)
 ku3 <- (ku1 + 3) * (1 - 1 / n)^2 - 3
 
-all.equal(ku1, kurtosis(penguins$body_mass_g, type = "1")$Kurtosis)  # méthode classique
-all.equal(ku2, kurtosis(penguins$body_mass_g, type = "2")$Kurtosis)  # SAS, SPSS
-all.equal(ku3, kurtosis(penguins$body_mass_g, type = "3")$Kurtosis)  # Minitab
+# La fonction kurtosis() du package {datawiard} utilise par défaut le type 2
+ku2 == kurtosis(penguins$body_mass_g)$Kurtosis
 
-# Visualisation d'un excès de kurtosis < 0
+# Pour préciser le type de calcul :
+kurtosis(penguins$body_mass_g, type = "1")
+kurtosis(penguins$body_mass_g, type = "2")
+kurtosis(penguins$body_mass_g, type = "3")
+
+### 3.2.3 Visualisation de la distribution ----
+
+#### 3.2.3.1 Histogramme ----
+
+# Un histogramme découpe l'étendue des valeurs en classes (bins) et compte les
+# observations par classe. 
 
 penguins |> 
-  ggplot(aes(x = flipper_length_mm)) +
-  geom_density() 
+  ggplot(aes(x = body_mass_g)) +
+  geom_histogram(color = "white", fill = "black")
+
+# Deux arguments permettent de modifier la largeur des classes : 
+#   - bins : nombre de classes
+#   - binwidth : largueur de chaque classe (exprimée par rapport à l'unité de la variable)
+
+penguins |> 
+  ggplot(aes(x = body_mass_g)) +
+  geom_histogram(color = "white", fill = "black",
+                 bins = 5)
+
+penguins |> 
+  ggplot(aes(x = body_mass_g)) +
+  geom_histogram(color = "white", fill = "black",
+                 binwidth = 100)
+
+# Un nombre de classes trop élevé apportera du bruit, alors qu'un nombre de 
+# classes trop faible masquera la forme.
+
+# Visualiser la distribution par espèce :
+penguins |> 
+  ggplot(aes(x = body_mass_g,
+             fill = species)) +
+  geom_histogram(position = "dodge")
 
 
 # A ajouter ----
